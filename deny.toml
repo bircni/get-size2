@@ -11,7 +11,8 @@ ignore = [
 # Optional integrations pull in their own dependency trees, so duplicates are only reported.
 multiple-versions = "warn"
 wildcards = "deny"
-# `get-size-derive2` depends on `get-size2` by path, without a version, for its doctests.
+# `get-size-derive2` depends on `get-size2` by path, without a version, for its doctests. Cargo
+# strips such a dependency when publishing, so those doctests only run inside this workspace.
 allow-wildcard-paths = true
 
 [sources]
@@ -24,6 +25,6 @@ confidence-threshold = 0.93
 allow = [
     "Apache-2.0",  # https://tldrlegal.com/license/apache-license-2.0-(apache-2.0)
     "MIT",         # https://tldrlegal.com/license/mit-license
-    "Unicode-3.0", # https://spdx.org/licenses/Unicode-3.0.0.html
+    "Unicode-3.0", # https://spdx.org/licenses/Unicode-3.0.html
 ]
 exceptions = []

@@ -72,9 +72,10 @@ jobs:
           - name: 32-bit
             os: ubuntu-latest
             target: powerpc-unknown-linux-gnu
-          # Native builds for the remaining tier 1 platforms, whose `OsString` and `PathBuf`
-          # representations differ. They use the preinstalled host toolchain, so no target is
-          # set.
+          # Native builds for the remaining tier 1 platforms: Windows stores `OsString` and
+          # `PathBuf` as WTF-8, and macOS runs on aarch64, the only job on which hash tables scan
+          # their control bytes with NEON. They use the preinstalled host toolchain, so no target
+          # is set.
           - name: macOS
             os: macos-latest
           - name: Windows
@@ -99,9 +100,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installs the Rust target plus a cross linker and a QEMU runner, so
-      # `cargo test --target` both builds and *executes* the emulated 32-bit
-      # binaries. A no-op wrapper for the native host target.
+      # Installs the Rust target plus a cross linker and a QEMU runner, so `cargo test --target`
+      # both builds and *executes* the binaries of the emulated targets. Skipped for the native
+      # builds, which have no target set.
       - name: Set up toolchain
         if: matrix.target
         uses: taiki-e/setup-cross-toolchain-action@0375eb1d01bea430aa3202965839a7092960a23b # v1.43.1
@@ -159,13 +160,29 @@ jobs:
       - name: Build every no_std compatible feature
         run: >
           cargo hack build -p get-size2 --each-feature --exclude-all-features
-          --exclude-features default,std,dashmap,parking_lot --target thumbv7m-none-eabi
+          --exclude-features default,std,dashmap,parking_lot,parking-lot --target thumbv7m-none-eabi
+
+      # The pack is documented to hold every feature which works without `std`, which the build
+      # above cannot tell. `get-size-derive2` is the implicit feature of the optional dependency
+      # behind `derive`.
+      - name: Check that all-features-no-std is complete
+        run: |
+          cargo metadata --no-deps --format-version 1 | jq -e -r '
+            .packages[] | select(.name == "get-size2") | .features
+            | (keys - ["default", "std", "dashmap", "parking_lot", "parking-lot",
+                       "portable-atomic-critical-section", "all-features-no-std",
+                       "get-size-derive2"])
+              - .["all-features-no-std"]
+            | if length == 0 then "complete"
+              else error("missing from all-features-no-std: \(join(", "))") end'
 
       # A target without atomic compare-and-swap: `alloc` provides no `Arc` there, and the
       # fallbacks of `portable-atomic` are unavailable. Most integrations do not support such a
       # target themselves, so only the tiers of this crate and the features meant for it are
       # built, in every combination. The second build covers the cfg through which
       # `portable-atomic` is told to assume a single core, which no feature can stand in for.
+      # The last one derives over the atomics `core` still provides there, which only load and
+      # store.
       - name: Build for a target without compare-and-swap
         run: |
           rustup target add thumbv6m-none-eabi
@@ -175,6 +192,24 @@ jobs:
             --target thumbv6m-none-eabi
           cargo hack build -p get-size2 --feature-powerset \
             --include-features alloc,derive,portable-atomic,portable-atomic-critical-section --target thumbv6m-none-eabi
+          cargo new --lib --vcs none "$RUNNER_TEMP/core-atomics"
+          cd "$RUNNER_TEMP/core-atomics"
+          cargo add --path "$GITHUB_WORKSPACE/crates/get-size2" --no-default-features --features derive
+          cat > src/lib.rs <<'RUST'
+          #![no_std]
+          use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU16, AtomicU32, AtomicU8, AtomicUsize};
+
+          #[derive(get_size2::GetSize)]
+          pub struct Atomics {
+              pub flag: AtomicBool,
+              pub byte: AtomicU8,
+              pub half: AtomicU16,
+              pub word: AtomicU32,
+              pub size: AtomicUsize,
+              pub ptr: AtomicPtr<u8>,
+          }
+          RUST
+          cargo build --target thumbv6m-none-eabi
 
   msrv:
     name: MSRV
@@ -205,6 +240,9 @@ jobs:
       - name: Build without default features
         run: cargo +1.85 build -p get-size2 --no-default-features
 
+      - name: Build with `alloc` but without `std`
+        run: cargo +1.85 build -p get-size2 --no-default-features --features alloc,derive
+
       - name: Build with the derive macro
         run: cargo +1.85 build -p get-size2 --features derive
 
@@ -232,6 +270,15 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings --cfg docsrs
         run: cargo +nightly doc --all-features --no-deps
+
+      # The crate documentation names items of the `alloc` and `std` tiers, so it has to build
+      # without them as well.
+      - name: Build documentation of the reduced tiers
+        env:
+          RUSTDOCFLAGS: -D warnings --cfg docsrs
+        run: |
+          cargo +nightly doc -p get-size2 --no-deps --no-default-features
+          cargo +nightly doc -p get-size2 --no-deps --no-default-features --features alloc
 
   check:
     name: Lint
@@ -306,8 +353,8 @@ jobs:
         with:
           shared-key: wasi
 
-      # WebAssembly has a table layout of its own and no threads, which the unit tests spawn.
-      # The integration tests need none and compare the reported sizes with the allocator.
+      # WebAssembly has a table layout of its own and no threads, which the `impls` tests spawn.
+      # These two need none and compare the reported sizes with the allocator.
       - name: Test
         run: >
           cargo test -p get-size2 --all-features --target wasm32-wasip1
@@ -332,9 +379,10 @@ jobs:
         with:
           shared-key: miri
 
-      # The standard library selects a portable hash table implementation under Miri, which the
-      # size reconstruction has to follow. The interpreter is slow, so only the integration
-      # tests run, with their largest cases left out.
+      # The `hashbrown` the standard library vendors (0.17.1) selects its portable group under
+      # Miri, while the 0.17.2 `cargo` resolves keeps SSE2 and NEON, which the size
+      # reconstruction has to follow. This job fails once the standard library moves on. The
+      # interpreter is slow, so only the allocator tests run, with their largest cases smaller.
       - name: Test
         run: >
           cargo +nightly miri test -p get-size2 --all-features
@@ -357,3 +405,11 @@ jobs:
       # the version, as the new derive macro is not on crates.io yet.
       - name: cargo publish
         run: cargo publish --dry-run --workspace
+      # The tests rely on the dev-dependencies, which are not published. They therefore belong to
+      # the excluded `tests` directory, not to `src`.
+      - name: Check the packaged sources
+        run: |
+          if cargo package --list -p get-size2 | grep -E '^src/.*tests?(/|\.rs$)'; then
+            echo "Test sources would be published"
+            exit 1
+          fi
