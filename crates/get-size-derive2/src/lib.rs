@@ -7,6 +7,9 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 
+/// The error for a `#[get_size = ...]`, which takes its arguments in parentheses instead.
+const NAME_VALUE: &str = "expected `#[get_size(...)]`";
+
 /// How the heap size of a single field is determined.
 enum FieldSize {
     /// `#[get_size(size = ...)]`: a fixed number of bytes.
@@ -29,6 +32,10 @@ impl FieldSize {
             // nothing.
             if !attr.path().is_ident("get_size") || matches!(attr.meta, syn::Meta::Path(_)) {
                 continue;
+            }
+
+            if let syn::Meta::NameValue(meta) = &attr.meta {
+                return Err(syn::Error::new_spanned(meta, NAME_VALUE));
             }
 
             attr.parse_nested_meta(|meta| {
@@ -56,7 +63,6 @@ impl FieldSize {
             // compiler then reports one which does not fit the `usize` of the target, which may
             // be narrower than the one of the host this macro runs on.
             return Self::value::<syn::LitInt>(meta)
-                .ok()
                 // Any other suffix would have to be dropped, turning `0XFF` into 0.
                 .filter(|size| matches!(size.suffix(), "" | "usize"))
                 .filter(|size| size.base10_parse::<u128>().is_ok())
@@ -74,7 +80,7 @@ impl FieldSize {
             // turbofish, exactly as they do when the helper is called by hand.
             return Self::value::<syn::ExprPath>(meta)
                 .map(Self::Helper)
-                .map_err(|_| {
+                .ok_or_else(|| {
                     meta.error(
                         "`size_fn` expects the name of or the path to a function, with generic \
                          arguments written as `::<T>`",
@@ -88,7 +94,7 @@ impl FieldSize {
             // A plain `ignore` is the common spelling. `ignore = false` leaves the field to be
             // measured as usual.
             let ignore = if meta.input.peek(syn::Token![=]) {
-                Self::value::<syn::LitBool>(meta).map_err(|_| meta.error(VALUE))?
+                Self::value::<syn::LitBool>(meta).ok_or_else(|| meta.error(VALUE))?
             } else if meta.input.peek(syn::token::Paren) {
                 let content;
                 syn::parenthesized!(content in meta.input);
@@ -122,27 +128,22 @@ impl FieldSize {
 
     /// Parses the value of a `key = value` or of the equivalent `key(value)`, which has to be
     /// followed by the next key or the end of the attribute.
-    fn value<T: syn::parse::Parse>(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<T> {
+    ///
+    /// Returns `None` for anything else, which the caller reports with a message of its own.
+    fn value<T: syn::parse::Parse>(meta: &syn::meta::ParseNestedMeta<'_>) -> Option<T> {
         if meta.input.peek(syn::token::Paren) {
-            let content;
-            syn::parenthesized!(content in meta.input);
-            let value = content.parse()?;
-
-            return if content.is_empty() {
-                Ok(value)
-            } else {
-                Err(content.error("unexpected token"))
+            let proc_macro2::TokenTree::Group(group) = meta.input.parse().ok()? else {
+                return None;
             };
+
+            // Fails unless the value is all the parentheses hold.
+            return syn::parse2(group.stream()).ok();
         }
 
-        let input = meta.value()?;
-        let value = input.parse()?;
+        let input = meta.value().ok()?;
+        let value = input.parse().ok()?;
 
-        if input.is_empty() || input.peek(syn::Token![,]) {
-            Ok(value)
-        } else {
-            Err(input.error("unexpected token"))
-        }
+        (input.is_empty() || input.peek(syn::Token![,])).then_some(value)
     }
 
     /// Whether the generated code has to access the field's value.
@@ -158,6 +159,7 @@ struct Field {
 }
 
 impl Field {
+    /// Parses the attributes of every field, which are addressed by name or by position.
     fn collect(fields: &syn::Fields) -> syn::Result<Vec<Self>> {
         fields
             .iter()
@@ -271,13 +273,23 @@ fn ignored_generics_of(attr: &syn::Attribute, ignored: &mut Vec<syn::Ident>) -> 
         return Ok(());
     }
 
+    if let syn::Meta::NameValue(meta) = &attr.meta {
+        return Err(syn::Error::new_spanned(meta, NAME_VALUE));
+    }
+
     attr.parse_nested_meta(|meta| {
         if meta.path.is_ident("ignore") && meta.input.peek(syn::token::Paren) {
             // The list may be empty, which generated code can easily produce.
             let content;
             syn::parenthesized!(content in meta.input);
             let generics = content
-                .parse_terminated(<syn::Ident as syn::parse::Parse>::parse, syn::Token![,])?;
+                .parse_terminated(<syn::Ident as syn::parse::Parse>::parse, syn::Token![,])
+                .map_err(|_| {
+                    meta.error(
+                        "`ignore(...)` expects a comma separated list of generic parameters, \
+                         like `ignore(A, B)`",
+                    )
+                })?;
 
             ignored.extend(generics);
             return Ok(());
@@ -339,6 +351,31 @@ fn ignored_generics(ast: &syn::DeriveInput) -> syn::Result<Vec<syn::Ident>> {
     Ok(ignored)
 }
 
+/// Whether the type is `#[repr(packed)]` or `#[repr(packed(N))]`, so that a reference to one of
+/// its fields may be unaligned.
+fn is_packed(attrs: &[syn::Attribute]) -> bool {
+    attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("repr"))
+        .any(|attr| {
+            let mut packed = false;
+
+            // A malformed `repr` is reported by the compiler, so it is not checked here.
+            let _parsed = attr.parse_nested_meta(|meta| {
+                packed |= meta.path.is_ident("packed");
+
+                // Skips the argument of `packed(N)`, `align(N)` and the like.
+                if meta.input.peek(syn::token::Paren) {
+                    let _argument: proc_macro2::TokenTree = meta.input.parse()?;
+                }
+
+                Ok(())
+            });
+
+            packed
+        })
+}
+
 /// Adds a bound `T: GetSize` to every type parameter `T`, unless it is ignored.
 fn add_trait_bounds(mut generics: syn::Generics, ignored: &[syn::Ident]) -> syn::Generics {
     for type_param in generics.type_params_mut() {
@@ -375,10 +412,18 @@ fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         syn::Data::Struct(data_struct) if data_struct.fields.is_empty() => None,
         syn::Data::Struct(data_struct) => {
             let fields = Field::collect(&data_struct.fields)?;
+            let packed = is_packed(&ast.attrs);
 
             Some(sum_fields(&fields, |_index, field| {
                 let member = &field.member;
-                quote! { &self.#member }
+
+                // A field of a packed struct may be unaligned, so it cannot be borrowed in place.
+                // Like the derives of the standard library, it is copied out first instead.
+                if packed {
+                    quote! { &{ self.#member } }
+                } else {
+                    quote! { &self.#member }
+                }
             }))
         }
         syn::Data::Enum(data_enum) if data_enum.variants.is_empty() => None,
@@ -398,7 +443,7 @@ fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         syn::Data::Union(_data_union) => {
             return Err(syn::Error::new_spanned(
                 &ast.ident,
-                "Deriving GetSize for unions is currently not supported.",
+                "`GetSize` cannot be derived for unions",
             ));
         }
     };
@@ -495,10 +540,31 @@ mod tests {
     }
 
     #[test]
+    fn rejects_malformed_container_attributes() {
+        assert_eq!(
+            error(quote! { #[get_size = 5] struct Test<T> { value: T } }),
+            "expected `#[get_size(...)]`"
+        );
+
+        for list in [
+            quote! { ignore(1) },
+            quote! { ignore(T U) },
+            quote! { ignore("T") },
+        ] {
+            assert_eq!(
+                error(quote! { #[get_size(#list)] struct Test<T> { value: T } }),
+                "`ignore(...)` expects a comma separated list of generic parameters, like \
+                 `ignore(A, B)`",
+                "`{list}`"
+            );
+        }
+    }
+
+    #[test]
     fn rejects_unions() {
         assert_eq!(
             error(quote! { union Test { value: u8 } }),
-            "Deriving GetSize for unions is currently not supported."
+            "`GetSize` cannot be derived for unions"
         );
     }
 
@@ -558,6 +624,11 @@ mod tests {
                 "field level `{attribute}`"
             );
         }
+
+        assert_eq!(
+            error(quote! { struct Test { #[get_size = 5] value: u8 } }),
+            "expected `#[get_size(...)]`"
+        );
 
         // Spread over several attributes they conflict just the same.
         assert_eq!(
@@ -643,6 +714,55 @@ mod tests {
         );
         assert!(implementation.contains("&self.first"), "{implementation}");
         assert!(!implementation.contains("&self.second"), "{implementation}");
+    }
+
+    #[test]
+    fn enum_and_variant_level_ignored_generics_receive_no_bound() {
+        for implementation in [
+            expanded(quote! {
+                #[get_size(ignore(B))]
+                enum Test<A, B> { First(A), Second(#[get_size(ignore)] B) }
+            }),
+            expanded(quote! {
+                enum Test<A, B> { First(A), #[get_size(ignore(B))] Second(#[get_size(ignore)] B) }
+            }),
+        ] {
+            assert!(
+                implementation
+                    .starts_with("impl<A:::get_size2::GetSize,B>::get_size2::GetSizeforTest<A,B>{"),
+                "{implementation}"
+            );
+        }
+    }
+
+    #[test]
+    fn packed_structs_copy_their_fields() {
+        for repr in [
+            quote! { packed },
+            quote! { C, packed(2) },
+            quote! { align(1), packed },
+        ] {
+            let implementation = expanded(quote! {
+                #[repr(#repr)]
+                struct Test {
+                    measured: u32,
+                    #[get_size(size_fn = helper)]
+                    helped: u64,
+                }
+            });
+
+            assert!(
+                implementation.contains("&{self.measured}"),
+                "{implementation}"
+            );
+            assert!(
+                implementation.contains("helper(&{self.helped})"),
+                "{implementation}"
+            );
+        }
+
+        let implementation = expanded(quote! { #[repr(C, align(8))] struct Test { value: u32 } });
+        assert!(implementation.contains("(&self.value,"), "{implementation}");
     }
 
     #[test]
