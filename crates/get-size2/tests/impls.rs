@@ -1,25 +1,16 @@
-#![expect(dead_code, clippy::unwrap_used, reason = "This is a test module")]
+//! Unit tests of the implementations, the derive macro and the trackers.
 
-// The crate itself is `no_std`, so the tests have to import the `alloc` based prelude items
-// explicitly.
-use std::borrow::ToOwned;
-use std::boxed::Box;
-use std::string::String;
-use std::vec;
-use std::vec::Vec;
+#![expect(dead_code, clippy::unwrap_used, reason = "This is a test module")]
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, LinkedList, VecDeque};
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::io::{BufReader, BufWriter};
-use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak as ArcWeak};
 
 use get_size2::*;
-
-mod feature;
 
 /// The strong and the weak reference counter stored in front of the value of an `Rc`/`Arc`.
 const RC_HEADER: usize = 2 * size_of::<usize>();
@@ -240,7 +231,7 @@ fn derive_enum_generics_issue1() {
     let t7 = t1.clone();
     let t8 = t1.clone();
     let test: Node<u64> = Node::Nodes(Box::new([t1, t2, t3, t4, t5, t6, t7, t8]));
-    assert_eq!(test.get_heap_size(), 8 * std::mem::size_of::<Node<u64>>());
+    assert_eq!(test.get_heap_size(), 8 * size_of::<Node<u64>>());
 }
 
 #[derive(GetSize)]
@@ -279,10 +270,7 @@ fn tracker() {
 
     let vec = vec![shared.clone(); 100];
     let (size, _) = vec.get_heap_size_with_tracker(StandardTracker::new());
-    assert_eq!(
-        size,
-        (std::mem::size_of::<Rc<i32>>() * 100) + shared.get_heap_size()
-    );
+    assert_eq!(size, (size_of::<Rc<i32>>() * 100) + shared.get_heap_size());
 }
 
 #[test]
@@ -478,7 +466,7 @@ fn once_lock() {
 }
 
 #[test]
-fn test_enum() {
+fn derive_enum_with_unit_variants() {
     #[derive(GetSize)]
     enum Enum {
         A {
@@ -491,7 +479,7 @@ fn test_enum() {
 }
 
 #[test]
-fn test_ignore_attribute_on_enum_field() {
+fn derive_ignore_attribute_on_enum_field() {
     #[derive(GetSize)]
     enum WithIgnore {
         A {
@@ -624,19 +612,19 @@ fn covers_collections_remaining_branches() {
 
     let mut hash_map = HashMap::new();
     hash_map.insert(String::from("k"), String::from("value"));
-    assert!(hash_map.get_heap_size() >= std::mem::size_of::<(String, String)>());
+    assert!(hash_map.get_heap_size() >= size_of::<(String, String)>());
 
     let mut hash_set = HashSet::new();
     hash_set.insert(String::from("value"));
-    assert!(hash_set.get_heap_size() >= std::mem::size_of::<String>());
+    assert!(hash_set.get_heap_size() >= size_of::<String>());
 
     let mut heap = BinaryHeap::new();
     heap.push(String::from("value"));
-    assert!(heap.get_heap_size() >= std::mem::size_of::<String>());
+    assert!(heap.get_heap_size() >= size_of::<String>());
 
     let mut deque = VecDeque::new();
     deque.push_back(String::from("value"));
-    assert!(deque.get_heap_size() >= std::mem::size_of::<String>());
+    assert!(deque.get_heap_size() >= size_of::<String>());
 }
 
 #[test]
@@ -695,7 +683,7 @@ fn covers_std_types_remaining_branches() {
 }
 
 #[test]
-fn covers_sync_impls_and_tracker_paths() {
+fn covers_sync_impls() {
     let cell = RefCell::new(String::from("mutably-borrowed"));
     let borrowed = cell.borrow_mut();
     assert_eq!(cell.get_heap_size(), 0);
@@ -735,9 +723,63 @@ fn covers_sync_impls_and_tracker_paths() {
 }
 
 #[test]
-#[expect(
+fn poisoned_tracker_locks_keep_tracking() {
+    /// Poisons a lock by running `lock_and_panic`, which has to panic while holding it.
+    fn poison(lock_and_panic: impl FnOnce() + Send) {
+        std::thread::scope(|scope| {
+            assert!(scope.spawn(lock_and_panic).join().is_err());
+        });
+    }
+
+    let value = 123_u64;
+    let addr = &raw const value;
+
+    let mut mutex = Mutex::new(StandardTracker::new());
+    poison(|| {
+        let _guard = mutex.lock();
+        panic!("intentional poison");
+    });
+    assert!(mutex.is_poisoned());
+    assert!(GetSizeTracker::track(&mut mutex, addr));
+    assert!(!GetSizeTracker::track(&mut mutex, addr));
+
+    let mut rwlock = RwLock::new(StandardTracker::new());
+    poison(|| {
+        let _guard = rwlock.write();
+        panic!("intentional poison");
+    });
+    assert!(rwlock.is_poisoned());
+    assert!(GetSizeTracker::track(&mut rwlock, addr));
+    assert!(!GetSizeTracker::track(&mut rwlock, addr));
+
+    let mut arc_mutex = Arc::new(Mutex::new(StandardTracker::new()));
+    poison(|| {
+        let _guard = arc_mutex.lock();
+        panic!("intentional poison");
+    });
+    assert!(arc_mutex.is_poisoned());
+    assert!(GetSizeTracker::track(&mut arc_mutex, addr));
+    assert!(!GetSizeTracker::track(&mut arc_mutex, addr));
+
+    let mut arc_rwlock = Arc::new(RwLock::new(StandardTracker::new()));
+    poison(|| {
+        let _guard = arc_rwlock.write();
+        panic!("intentional poison");
+    });
+    assert!(arc_rwlock.is_poisoned());
+    assert!(GetSizeTracker::track(&mut arc_rwlock, addr));
+    assert!(!GetSizeTracker::track(&mut arc_rwlock, addr));
+}
+
+#[test]
+// Only newer clippy versions flag the `&mut &mut` below, so the lint cannot be expected.
+#[allow(
     clippy::mut_mut,
     reason = "exercises the `&mut T` forwarder impl, which a reborrow would bypass"
+)]
+#[expect(
+    clippy::allow_attributes,
+    reason = "the lint only fires on newer clippy versions"
 )]
 fn covers_tracker_trait_forwarders() {
     let value = 123_u64;
@@ -849,7 +891,7 @@ fn derive_enum_fields_named_like_macro_internals() {
 }
 
 mod size_helpers {
-    pub fn twice<T>(value: &super::Vec<T>) -> usize {
+    pub fn twice<T>(value: &Vec<T>) -> usize {
         value.capacity() * size_of::<T>() * 2
     }
 }
@@ -1086,4 +1128,101 @@ fn hash_collections_need_no_hasher_bounds() {
 
     let set: HashSet<u64, NotAHasher> = HashSet::with_hasher(NotAHasher);
     assert_eq!(set.get_heap_size(), 0);
+}
+
+#[test]
+fn phantom_data_of_unsized_targets() {
+    // A typed identifier, which does not own what it is typed after.
+    #[derive(GetSize)]
+    #[get_size(ignore(T))]
+    struct Id<T: ?Sized> {
+        raw: u64,
+        marker: core::marker::PhantomData<T>,
+    }
+
+    let id = Id::<dyn core::fmt::Debug> {
+        raw: 1,
+        marker: core::marker::PhantomData,
+    };
+    assert_eq!(id.get_heap_size(), 0);
+    assert_eq!(core::marker::PhantomData::<str>.get_size(), 0);
+}
+
+#[test]
+fn shared_unsized_strings() {
+    let c_str: &CStr = c"hello";
+    let os_str = OsStr::new("hello");
+    let path = Path::new("hello");
+    // Five bytes after the counters, plus the nul terminator of the C string.
+    let padded = rc_bytes_size(5);
+    let padded_c = rc_bytes_size(6);
+
+    assert_eq!(Rc::<CStr>::from(c_str).get_heap_size(), padded_c);
+    assert_eq!(Arc::<CStr>::from(c_str).get_heap_size(), padded_c);
+    assert_eq!(Rc::<OsStr>::from(os_str).get_heap_size(), padded);
+    assert_eq!(Arc::<OsStr>::from(os_str).get_heap_size(), padded);
+    assert_eq!(Rc::<Path>::from(path).get_heap_size(), padded);
+    assert_eq!(Arc::<Path>::from(path).get_heap_size(), padded);
+
+    // Several handles to one allocation are counted once.
+    let shared = Arc::<Path>::from(path);
+    assert_eq!((Arc::clone(&shared), shared).get_heap_size(), padded);
+}
+
+#[test]
+fn derive_packed_struct() {
+    #[derive(GetSize)]
+    #[repr(C, packed)]
+    struct Packed {
+        flag: u8,
+        value: u64,
+        #[get_size(size_fn = twice)]
+        helped: u32,
+        #[get_size(ignore)]
+        name: String,
+    }
+
+    fn twice(value: &u32) -> usize {
+        // The helper gets a reference to an aligned copy of the field.
+        assert!(core::ptr::from_ref(value).is_aligned());
+        2 * size_of::<u32>()
+    }
+
+    let packed = Packed {
+        flag: 1,
+        value: 2,
+        helped: 3,
+        name: String::from("ignored"),
+    };
+    assert_eq!(packed.get_heap_size(), 2 * size_of::<u32>());
+}
+
+#[test]
+fn standard_tracker_is_const_and_clone() {
+    const TRACKER: StandardTracker = StandardTracker::new();
+
+    let value = 1_u64;
+    let addr = &raw const value;
+
+    let mut tracker = TRACKER;
+    assert!(tracker.track(addr));
+
+    // A clone remembers what the original has seen, but is independent from then on.
+    let mut clone = tracker.clone();
+    assert!(!clone.track(addr));
+    let other = 2_u64;
+    assert!(clone.track(&raw const other));
+    assert!(tracker.track(&raw const other));
+}
+
+#[test]
+fn no_tracker_default_answers_false() {
+    let shared = Rc::new(String::from("shared"));
+
+    assert!(!NoTracker::default().answer());
+    assert_eq!(shared.get_heap_size_with_tracker(NoTracker::default()).0, 0);
+    assert_eq!(
+        shared.get_heap_size_with_tracker(NoTracker::new(true)).0,
+        shared.get_heap_size()
+    );
 }

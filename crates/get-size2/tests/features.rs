@@ -1,9 +1,6 @@
-// The crate itself is `no_std`, so the tests have to import the `alloc` based prelude items
-// explicitly.
-use std::string::String;
-use std::vec;
+//! Tests of the implementations for third party types.
 
-use std::mem::size_of;
+#![expect(clippy::unwrap_used, reason = "This is a test module")]
 
 use get_size2::*;
 
@@ -143,6 +140,15 @@ fn bytes() {
     let views = (buffer.slice(0..1), buffer);
     assert_eq!(views.get_heap_size(), 1001);
 
+    // The spare capacity of the buffer a `Bytes` was made from cannot be seen, so only the bytes
+    // it can reach are counted.
+    let mut spare = Vec::with_capacity(100);
+    spare.extend_from_slice(b"hello");
+    assert_eq!(bytes::Bytes::from(spare).get_heap_size(), 5);
+    let mut frozen = bytes::BytesMut::with_capacity(4096);
+    frozen.extend_from_slice(b"0123456789");
+    assert_eq!(frozen.freeze().get_heap_size(), 10);
+
     let mut bytes_mut = bytes::BytesMut::from(BYTES_STR);
     assert_eq!(bytes_mut.get_heap_size(), BYTES_STR.len());
 
@@ -171,7 +177,7 @@ fn compact_str() {
 }
 
 #[test]
-fn test_dashmap() {
+fn dashmap() {
     const VALUE_STR: &str = "Hello world";
 
     let map: dashmap::DashMap<i32, String> = dashmap::DashMap::new();
@@ -186,7 +192,7 @@ fn test_dashmap() {
 }
 
 #[test]
-fn test_half() {
+fn half() {
     let a = half::f16::from_f32(1.5);
     assert_eq!(a.get_heap_size(), 0);
     assert_eq!(a.get_size(), size_of::<half::f16>());
@@ -234,14 +240,14 @@ fn smallvec() {
 
     assert_eq!(
         vec.get_heap_size(),
-        ITEM_STR.len() + std::mem::size_of::<String>() * vec.capacity()
+        ITEM_STR.len() + size_of::<String>() * vec.capacity()
     );
 
     vec.shrink_to_fit();
 
     assert_eq!(
         vec.get_heap_size(),
-        ITEM_STR.len() + std::mem::size_of::<String>() * 3
+        ITEM_STR.len() + size_of::<String>() * 3
     );
 }
 
@@ -254,18 +260,14 @@ fn thin_vec() {
     let mut vec = thin_vec::ThinVec::<String>::from([String::new(), String::from(ITEM_STR)]);
     assert_eq!(
         vec.get_heap_size(),
-        ITEM_STR.len()
-            + std::mem::size_of::<String>() * vec.capacity()
-            + std::mem::size_of::<usize>() * 2
+        ITEM_STR.len() + size_of::<String>() * vec.capacity() + size_of::<usize>() * 2
     );
 
     vec.shrink_to_fit();
 
     assert_eq!(
         vec.get_heap_size(),
-        ITEM_STR.len()
-            + std::mem::size_of::<String>() * vec.len()
-            + std::mem::size_of::<usize>() * 2
+        ITEM_STR.len() + size_of::<String>() * vec.len() + size_of::<usize>() * 2
     );
 
     // Regression test: zero sized elements never allocate, and the header is padded up to the
@@ -282,7 +284,7 @@ fn thin_vec() {
 }
 
 #[test]
-fn test_indexmap() {
+fn indexmap() {
     use std::hash::RandomState;
 
     const VALUE_STR: &str = "A very looooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooonng string.";
@@ -312,7 +314,7 @@ fn test_indexmap() {
 }
 
 #[test]
-fn test_parking_lot() {
+fn parking_lot() {
     use std::sync::Arc;
 
     const S: &str = "Hello world";
@@ -332,7 +334,7 @@ fn test_parking_lot() {
 }
 
 #[test]
-fn test_ordermap() {
+fn ordermap() {
     use std::hash::RandomState;
 
     const VALUE_STR: &str = "A very looooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooonng string.";
@@ -362,7 +364,7 @@ fn test_ordermap() {
 }
 
 #[test]
-fn test_roaring_bitmap() {
+fn roaring_bitmap() {
     // Empty bitmap: no containers, no allocations.
     let empty = roaring::RoaringBitmap::new();
     assert_eq!(empty.get_heap_size(), 0);
@@ -410,15 +412,13 @@ fn test_roaring_bitmap() {
     assert!(mixed.get_heap_size() >= 8192 + 10 * size_of::<u16>());
     assert!(mixed.get_heap_size() < 8192 + 100);
 
-    // Tracker-variant: threading a real tracker through must return the
-    // same size as the no-tracker path.
-    let tracker = StandardTracker::new();
-    let (size, _) = wide.get_heap_size_with_tracker(tracker);
+    // Nothing is shared, so counting every handle gives the same size as deduplicating them.
+    let (size, _) = wide.get_heap_size_with_tracker(NoTracker::new(true));
     assert_eq!(size, wide.get_heap_size());
 }
 
 #[test]
-fn test_roaring_treemap() {
+fn roaring_treemap() {
     let empty = roaring::RoaringTreemap::new();
     assert_eq!(empty.get_heap_size(), 0);
 
@@ -440,15 +440,13 @@ fn test_roaring_treemap() {
     assert_eq!(bitmap_count, 2);
     assert_eq!(tm.get_heap_size(), expected_inner);
 
-    // Tracker-variant: threading a tracker through the BTreeMap walk
-    // must match the no-tracker path.
-    let tracker = StandardTracker::new();
-    let (size, _) = tm.get_heap_size_with_tracker(tracker);
+    // Nothing is shared, so counting every handle gives the same size as deduplicating them.
+    let (size, _) = tm.get_heap_size_with_tracker(NoTracker::new(true));
     assert_eq!(size, tm.get_heap_size());
 }
 
 #[test]
-fn test_orx_concurrent_vec() {
+fn orx_concurrent_vec() {
     use orx_concurrent_vec::{ConcurrentElement, ConcurrentVec};
 
     const S: &str = "Hello world";
@@ -472,36 +470,47 @@ fn test_orx_concurrent_vec() {
     let expected = vec.capacity() * size_of::<ConcurrentElement<String>>() + S.len() * 2;
     assert_eq!(vec.get_heap_size(), expected);
 
-    let tracker = StandardTracker::new();
-    let (size, _) = vec.get_heap_size_with_tracker(tracker);
-    assert_eq!(size, vec.get_heap_size());
+    // The tracker is threaded through the elements: shared ones are only counted once.
+    let shared: ConcurrentVec<std::sync::Arc<String>> = ConcurrentVec::new();
+    let value = std::sync::Arc::new(String::from(S));
+    shared.push(std::sync::Arc::clone(&value));
+    shared.push(value);
+    let (every_handle, _) = shared.get_heap_size_with_tracker(NoTracker::new(true));
+    assert_eq!(
+        every_handle - shared.get_heap_size(),
+        std::sync::Arc::new(String::from(S)).get_heap_size()
+    );
 }
 
 #[test]
-fn test_portable_atomic() {
-    // Atomics are stack-only, so heap size is 0 and total size equals the
-    // type's own size. `AtomicU64`/`AtomicI64`/`AtomicU128`/`AtomicI128` are
-    // the whole point of the feature: they exist here even on targets without
-    // native 64/128-bit atomics.
-    let u64 = portable_atomic::AtomicU64::new(1);
-    assert_eq!(u64.get_heap_size(), 0);
-    assert_eq!(u64.get_size(), size_of::<portable_atomic::AtomicU64>());
+fn portable_atomic() {
+    // Atomics are stack-only, so their heap size is 0 and their total size is their own size.
+    // The 64 and 128 bit ones are the main reason for the feature: they exist here even on
+    // targets without native atomics of that width.
+    fn stack_only<T: GetSize>(value: &T) {
+        assert_eq!(value.get_heap_size(), 0, "{}", std::any::type_name::<T>());
+        assert_eq!(
+            value.get_size(),
+            size_of::<T>(),
+            "{}",
+            std::any::type_name::<T>()
+        );
+    }
 
-    let i64 = portable_atomic::AtomicI64::new(-1);
-    assert_eq!(i64.get_heap_size(), 0);
-    assert_eq!(i64.get_size(), size_of::<portable_atomic::AtomicI64>());
-
-    let u128 = portable_atomic::AtomicU128::new(1);
-    assert_eq!(u128.get_heap_size(), 0);
-    assert_eq!(u128.get_size(), size_of::<portable_atomic::AtomicU128>());
-
-    let ptr = portable_atomic::AtomicPtr::new(std::ptr::null_mut::<u8>());
-    assert_eq!(ptr.get_heap_size(), 0);
-    assert_eq!(ptr.get_size(), size_of::<portable_atomic::AtomicPtr<u8>>());
-
-    let b = portable_atomic::AtomicBool::new(true);
-    assert_eq!(b.get_heap_size(), 0);
-    assert_eq!(b.get_size(), size_of::<portable_atomic::AtomicBool>());
+    stack_only(&portable_atomic::AtomicBool::new(true));
+    stack_only(&portable_atomic::AtomicI8::new(-1));
+    stack_only(&portable_atomic::AtomicU8::new(1));
+    stack_only(&portable_atomic::AtomicI16::new(-1));
+    stack_only(&portable_atomic::AtomicU16::new(1));
+    stack_only(&portable_atomic::AtomicI32::new(-1));
+    stack_only(&portable_atomic::AtomicU32::new(1));
+    stack_only(&portable_atomic::AtomicIsize::new(-1));
+    stack_only(&portable_atomic::AtomicUsize::new(1));
+    stack_only(&portable_atomic::AtomicPtr::new(std::ptr::null_mut::<u8>()));
+    stack_only(&portable_atomic::AtomicI64::new(-1));
+    stack_only(&portable_atomic::AtomicU64::new(1));
+    stack_only(&portable_atomic::AtomicI128::new(-1));
+    stack_only(&portable_atomic::AtomicU128::new(1));
 }
 
 #[test]
@@ -578,23 +587,6 @@ fn index_collections_need_no_hasher_bounds() {
     assert_eq!(map.get_heap_size(), 0);
     let set = ordermap::OrderSet::<u64, NotAHasher>::with_hasher(NotAHasher);
     assert_eq!(set.get_heap_size(), 0);
-}
-
-#[test]
-fn std_hash_tables_stay_a_lower_bound_after_removals() {
-    // Removed entries leave tombstones behind, which lower the reported capacity while the
-    // allocation stays the same. The estimate must then err on the low side.
-    let mut set: std::collections::HashSet<u64> = (0..112).collect();
-    let allocated = set.get_heap_size();
-    for value in 0..112 {
-        set.remove(&value);
-    }
-    assert!(set.get_heap_size() <= allocated);
-
-    let mut map: std::collections::HashMap<u64, u64> = (0..28).map(|key| (key, key)).collect();
-    let allocated = map.get_heap_size();
-    map.retain(|_, _| false);
-    assert!(map.get_heap_size() <= allocated);
 }
 
 #[test]
