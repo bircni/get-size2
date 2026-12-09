@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.12.1](https://github.com/bircni/get-size2/compare/0.12.0..0.12.1) - 2026-12-09
+
+### Bug Fixes
+
+- **(derive)** Support packed structs and reject malformed attributes - ([4b8e926](https://github.com/bircni/get-size2/commit/4b8e926a1790b24c2be554f81cac84d5fc7fab50)) - bircni
+- Follow hashbrown's group selection under Miri - ([29cac88](https://github.com/bircni/get-size2/commit/29cac889bc2da2b3980cb02f186d49ad9d4fd566)) - bircni
+- Correct the accounting and coverage of several implementations - ([cabeca0](https://github.com/bircni/get-size2/commit/cabeca0849d267bbac5f77f854333a6773438a90)) - bircni
+
+### Build
+
+- **(deps)** bump the actions group across 1 directory with 3 updates (#70) - ([86cf883](https://github.com/bircni/get-size2/commit/86cf8837a83dcde73f54c98c4f4799f00a5f2c4f)) - dependabot[bot]
+- **(deps)** bump the actions group with 3 updates - ([07689d8](https://github.com/bircni/get-size2/commit/07689d813d27de6efe22a7c34acc0b7ae67c9bc0)) - dependabot[bot]
+
+### CI
+
+- Ignore the unmaintained advisories for chrono and chrono-tz - ([4eebd8c](https://github.com/bircni/get-size2/commit/4eebd8c8bf79b95cc6370da3fbf9a97a471eeb4b)) - bircni
+- Cover the gaps the workflows left - ([cb5bb84](https://github.com/bircni/get-size2/commit/cb5bb843f499ceab1fa149d99879d8d8fbd37947)) - bircni
+- Publish the crates and a GitHub release from release tags (#73) - ([b1f3eb5](https://github.com/bircni/get-size2/commit/b1f3eb5fad9c22a49c4bc7fe3836f5c77d7c4194)) - bircni
+
+### Documentation
+
+- Align the documentation with the implementations - ([47e4c79](https://github.com/bircni/get-size2/commit/47e4c795ff818b3c04defe3020ac793e6387a1d1)) - bircni
+
+### Miscellaneous Chores
+
+- Fix the release tooling and the package metadata - ([e5b6653](https://github.com/bircni/get-size2/commit/e5b66532596f044d94db4fe9dc49d56a8560e6c6)) - bircni
+
+### Tests
+
+- Move the unit tests out of the package and cover the fixes - ([266d01a](https://github.com/bircni/get-size2/commit/266d01ac06f450c31b733367f4049becfe0a929d)) - bircni
+
 ## [0.12.0](https://github.com/bircni/get-size2/compare/0.11.1..0.12.0) - 2026-11-15
 
 ### Bug Fixes
