@@ -6,9 +6,9 @@ Available through the `derive` feature of [`get-size2`](https://docs.rs/get-size
 cargo add get-size2 --features derive
 ```
 
-The generated implementation measures the heap size of every field and sums up the results, which means every field type must implement [`GetSize`] as well, unless it is handled by one of the [attributes](#attributes) below. Shared ownership is deduplicated, since the generated implementation threads the tracker through all fields.
+The generated implementation measures the heap size of every field and sums up the results, which means every field type must implement [`GetSize`] as well, unless it is handled by one of the [attributes](#attributes) below. Shared ownership is deduplicated, since the generated implementation threads the tracker through every field it measures itself. A `size_fn` helper receives no tracker, see [below](#using-a-helper-function).
 
-Unions are not supported and produce a compile error.
+Unions are not supported and produce a compile error. The fields of a `#[repr(packed)]` struct may be unaligned, so, like the derives of the standard library, the generated code copies every field it reads before measuring it. Such fields have to be `Copy`, give any other one `ignore` or `size`.
 
 # Examples
 
@@ -125,6 +125,13 @@ If a field's type does not implement [`GetSize`], the `#[get_size(...)]` attribu
 
 The three field attributes work on the fields of structs, of tuple structs and of enum variants alike.
 
+A few equivalent spellings are accepted as well, which comes in handy for generated code:
+
+- Every value may be given in parentheses instead of after an `=`, like `size(1024)`, `size_fn(my_helper)` or `ignore(true)`.
+- `ignore = true` and `ignore(true)` are the same as `ignore`, while `ignore = false` and `ignore(false)` measure the field as usual.
+- The number of bytes of `size` may carry a `usize` suffix, like `size = 1024usize`.
+- A bare `#[get_size]` or an empty `#[get_size()]` asks for nothing, and so does an empty `ignore()` list on a struct or enum.
+
 ## Ignoring fields
 
 The idiomatic use is a shared allocation which is already accounted for elsewhere, when the [tracker](https://docs.rs/get-size2/latest/get_size2/trait.GetSizeTracker.html) based deduplication is not what you want:
@@ -210,7 +217,7 @@ assert_eq!(data.get_heap_size(), 1024);
 
 ## Using a helper function
 
-If the heap size of an external type can be derived from its public API, `size_fn` names a function to call. Unlike in other crates the function is given directly as a name or a path like `helpers::my_helper`, not as a string. This is particularly useful for a helper which is generic over a trait, and covers several types at once.
+If the heap size of an external type can be derived from its public API, `size_fn` names a function to call. It is called with a reference to the field only, without the tracker, so an `Rc` or `Arc` the helper measures is not deduplicated against the other fields. Unlike in other crates the function is given directly as a name or a path like `helpers::my_helper`, not as a string. This is particularly useful for a helper which is generic over a trait, and covers several types at once.
 
 Alternatively, wrap the type in a newtype and implement [`GetSize`] for that.
 
@@ -275,11 +282,11 @@ assert_eq!(data.get_heap_size(), 5 + 100 + 50);
 
 # Errors
 
-The macro reports a compile error when it is used on a union, when a field is given more than one of `size`, `size_fn` and `ignore`, or when an attribute is not one of those listed above. A field whose type does not implement [`GetSize`] and which is not covered by an attribute also fails to compile.
+The macro reports a compile error when it is used on a union, when a field is given more than one of `size`, `size_fn` and `ignore`, or when an attribute key is not one of `size`, `size_fn` and `ignore`, or its value is not one of the spellings listed above. A field whose type does not implement [`GetSize`] and which is not covered by an attribute also fails to compile.
 
-Names starting with `__get_size_` are reserved for the generated code. A constant, a static, a unit or tuple struct, an enum variant imported by name or a const generic parameter named like that clashes with it when it is in the scope of the deriving type.
+Names starting with `__get_size_` are reserved for the generated code. A constant, a static, a unit or tuple struct, an enum variant imported by name or a const generic parameter named like that clashes with it when it is in the scope of the deriving type. The generic parameter `__GetSizeTracker` of the generated method is reserved as well, so the deriving type cannot have a generic parameter of that name.
 
-The generated code refers to the trait crate as `::get_size2`, hidden items included. A crate which depends on it under another name has to bring it back with `extern crate other_name as get_size2;`.
+The generated code refers to the trait crate as `::get_size2`, hidden items included. A crate which depends on it under another name has to bring it back with `extern crate other_name as get_size2;` in its crate root (`lib.rs` or `main.rs`), since only there it adds to the names `::` paths start from.
 
 The field attributes are rejected on a struct, an enum or a variant, where they would have no effect:
 
@@ -307,4 +314,3 @@ struct Wrapper<T> {
 ```
 
 [`GetSize`]: https://docs.rs/get-size2/latest/get_size2/trait.GetSize.html
-[`get_heap_size`]: https://docs.rs/get-size2/latest/get_size2/trait.GetSize.html#method.get_heap_size

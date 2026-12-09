@@ -40,7 +40,7 @@ The crate is `no_std` compatible and ships optional implementations for 18 third
 
 ## Contributing
 
-Issues and pull requests are welcome. `cargo test --all --all-features`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo fmt --all` should pass; CI additionally builds a 32-bit and a bare metal `no_std` target.
+Issues and pull requests are welcome. `cargo test --all --all-features`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo fmt --all` should pass; CI additionally runs the tests on macOS, Windows and emulated 32-bit and LoongArch targets, the integration tests on WASI and under Miri, and builds the MSRV and bare metal `no_std` targets.
 
 ## Minimum supported Rust version
 

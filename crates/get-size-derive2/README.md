@@ -26,7 +26,7 @@ struct Data {
 assert_eq!(Data { name: "Hello".into(), id: 1 }.get_heap_size(), 5);
 ```
 
-The generated implementation sums up the heap size of every field, so every field type has to implement `GetSize` as well. Shared ownership is deduplicated, since the generated implementation threads the tracker through all fields. Unions are not supported.
+The generated implementation sums up the heap size of every field, so every field type has to implement `GetSize` as well. Shared ownership is deduplicated, since the generated implementation threads the tracker through every field it measures itself, which excludes fields measured by a `size_fn` helper. Unions are not supported, and the measured fields of a `#[repr(packed)]` struct have to be `Copy`.
 
 ## Attributes
 

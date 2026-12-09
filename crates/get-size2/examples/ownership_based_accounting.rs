@@ -13,11 +13,16 @@ fn main() {
     assert_eq!(value.get_heap_size(), 5, "String");
     assert_eq!(GetSize::get_heap_size(&&value), 0, "Size for pointer"); // Fully qualified syntax
 
-    // WARNING: Duo to rust's automatic dereferencing, a simple pointer will be dereferenced
-    // to the original value, causing the borrowed bytes to be accounted for too.
-    assert_eq!(value.get_heap_size(), 5, "String");
-    // The above gets rewritten by to compiler into:
-    // assert_eq!(value.get_heap_size(), 5);
+    // WARNING: Due to Rust's automatic dereferencing, calling the method on a reference
+    // dereferences it to the original value, causing the borrowed bytes to be accounted for too.
+    #[expect(
+        clippy::needless_borrow,
+        reason = "demonstrates the method call on a reference"
+    )]
+    let through_reference = (&value).get_heap_size();
+    assert_eq!(through_reference, 5, "String");
+    // The above gets rewritten by the compiler into:
+    // let through_reference = value.get_heap_size();
 
     // Our derive macro uses fully qualified syntax, so auto-dereferencing does
     // not occur.
