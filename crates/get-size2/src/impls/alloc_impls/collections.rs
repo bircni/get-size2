@@ -4,6 +4,8 @@ use alloc::vec::Vec;
 use crate::impls::layout::size_with_header;
 use crate::{GetSize, GetSizeTracker};
 
+/// Implements [`GetSize`] for a collection storing its elements inline in one allocation of
+/// `capacity` elements.
 macro_rules! impl_size_set {
     ($name:ident) => {
         impl<T> GetSize for $name<T>
@@ -23,6 +25,8 @@ macro_rules! impl_size_set {
     };
 }
 
+/// Implements [`GetSize`] for a collection whose capacity is unknown, counting the stack and heap
+/// size of every element but not the overhead of the nodes holding them.
 macro_rules! impl_size_set_no_capacity {
     ($name:ident) => {
         impl<T> GetSize for $name<T>

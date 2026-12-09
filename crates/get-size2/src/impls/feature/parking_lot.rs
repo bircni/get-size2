@@ -1,8 +1,7 @@
 use crate::{GetSize, GetSizeTracker};
 
-// parking_lot's Mutex/RwLock are infallible (no poisoning) so these are
-// simpler than the std::sync variants in `impls/std_impls/sync.rs` — no
-// `unwrap_or_else(PoisonError::into_inner)` recovery needed.
+// The locks of `parking_lot` cannot be poisoned, so unlike the `std::sync` variants in
+// `impls/std_impls/sync.rs` they need no `unwrap_or_else(PoisonError::into_inner)` recovery.
 
 impl<T> GetSize for parking_lot::Mutex<T>
 where
@@ -45,10 +44,8 @@ where
     }
 }
 
-// Tracker-side mirrors of the std::sync impls in `crate::tracker`.
-// Letting a `parking_lot::Mutex<Tracker>` work as a tracker keeps API
-// parity with the existing `Mutex<Tracker>` / `RwLock<Tracker>` /
-// `Arc<Mutex<Tracker>>` / `Arc<RwLock<Tracker>>` patterns.
+// Mirrors the tracker impls for the `std::sync` locks in `crate::tracker`, so a tracker can be
+// shared through a `parking_lot` lock just the same.
 
 impl<T: GetSizeTracker> GetSizeTracker for parking_lot::Mutex<T> {
     fn track<A: ?Sized>(&mut self, addr: *const A) -> bool {

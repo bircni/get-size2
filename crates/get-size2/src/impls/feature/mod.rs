@@ -1,5 +1,3 @@
-#![allow(clippy::allow_attributes, reason = "needed if features are enabled")]
-
 #[cfg(feature = "arcstr")]
 mod arcstr;
 #[cfg(feature = "bytes")]

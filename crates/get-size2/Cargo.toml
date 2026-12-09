@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme = "README.md"
-repository = "https://github.com/bircni/get-size2"
+repository.workspace = true
 keywords = ["size", "heap", "ram", "memory", "get-size"]
 categories = ["memory-management", "caching"]
 exclude = ["examples/*", "tests/*"]
@@ -26,19 +26,23 @@ chrono-tz = { version = "0.10", default-features = false, optional = true }
 compact_str = { version = "0.10", default-features = false, optional = true }
 dashmap = { version = "6", default-features = false, optional = true }
 half = { version = "2", default-features = false, optional = true }
-hashbrown = { version = "0.17", default-features = false, optional = true }
+# 0.17.2 keeps its SSE2 and NEON groups under Miri, which the size estimate of `indexmap` and
+# `ordermap` tables relies on. Those features therefore raise the floor through this dependency.
+hashbrown = { version = "0.17.2", default-features = false, optional = true }
 indexmap = { version = "2.14", default-features = false, optional = true }
 ordermap = { version = "1.2", default-features = false, optional = true }
 orx-concurrent-vec = { version = "4.1", default-features = false, optional = true }
 parking_lot = { version = "0.13", default-features = false, optional = true }
-portable-atomic = { version = "1", default-features = false, features = [
+# 1.6.0 is the first version to export the `cfg_has_atomic_*` macros the implementation is gated by.
+portable-atomic = { version = "1.6", default-features = false, features = [
     "fallback",
 ], optional = true }
 roaring = { version = "0.12", default-features = false, optional = true }
 smallvec = { version = "1", default-features = false, optional = true }
 # 0.2.20 stopped allocating for zero sized elements, which the implementation relies on.
 thin-vec = { version = "0.2.20", default-features = false, optional = true }
-url = { version = "2", default-features = false, optional = true }
+# 2.5.4 is the first (not yanked) version which builds without `std`.
+url = { version = "2.5.4", default-features = false, optional = true }
 uuid = { version = "1", default-features = false, optional = true }
 
 [dev-dependencies]
@@ -82,11 +86,13 @@ compact-str = ["dep:compact_str"]
 dashmap = ["dep:dashmap", "std"]
 half = ["dep:half"]
 hashbrown = ["dep:hashbrown"]
-indexmap = ["dep:indexmap"]
-ordermap = ["dep:ordermap"]
+indexmap = ["dep:indexmap", "dep:hashbrown"]
+ordermap = ["dep:ordermap", "dep:hashbrown"]
 orx-concurrent-vec = ["dep:orx-concurrent-vec"]
 # `parking_lot` itself requires `std`.
 parking_lot = ["dep:parking_lot", "std"]
+# Hyphenated like every other multi-word feature. `parking_lot` is kept for compatibility.
+parking-lot = ["parking_lot"]
 portable-atomic = ["dep:portable-atomic"]
 # Lets `portable-atomic` emulate its 64 and 128 bit atomics with a critical section on targets
 # without atomic compare-and-swap, and implements `GetSize` for them there.
@@ -101,8 +107,8 @@ url = ["dep:url"]
 uuid = ["dep:uuid"]
 
 # Feature pack enabling everything which works without `std`, which is every feature except
-# `dashmap`, `parking_lot` and the target specific `portable-atomic-critical-section`. Keeps
-# `no_std` builds, and the CI job guarding them, in sync with the feature list above.
+# `dashmap`, `parking_lot` (and its `parking-lot` alias) and the target specific
+# `portable-atomic-critical-section`. The `no_std` CI job checks that it stays complete.
 all-features-no-std = [
     "alloc",
     "derive",

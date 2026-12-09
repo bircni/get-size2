@@ -37,8 +37,8 @@ impl GetSize for roaring::RoaringBitmap {
     }
 }
 
-// Mirrors the `BTreeMap<K, V>` impl in `alloc_impls/collections.rs` — per-entry
-// stack + heap of both K and V, no node-padding accounting.
+// Mirrors the `BTreeMap<K, V>` impl in `alloc_impls/collections.rs`: every entry is counted with
+// the stack and heap size of its key and value, without the overhead of the tree nodes.
 
 impl GetSize for roaring::RoaringTreemap {
     fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {

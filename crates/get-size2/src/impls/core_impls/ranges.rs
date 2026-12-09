@@ -12,7 +12,7 @@ macro_rules! impl_sum_of_fields {
                 // Rebinding instead of assigning keeps the variables immutable, however many
                 // fields the macro is expanded for.
                 $(
-                    let (elem_size, tracker) = self.$field.get_heap_size_with_tracker(tracker);
+                    let (elem_size, tracker) = I::get_heap_size_with_tracker(&self.$field, tracker);
                     let size = size + elem_size;
                 )+
 
@@ -30,10 +30,9 @@ impl_sum_of_fields!(RangeToInclusive, end);
 impl GetSize for RangeFull {}
 
 impl<I: GetSize> GetSize for RangeInclusive<I> {
-    #[inline]
     fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
-        let (start_size, tracker) = (*self.start()).get_heap_size_with_tracker(tracker);
-        let (end_size, tracker) = (*self.end()).get_heap_size_with_tracker(tracker);
+        let (start_size, tracker) = I::get_heap_size_with_tracker(self.start(), tracker);
+        let (end_size, tracker) = I::get_heap_size_with_tracker(self.end(), tracker);
         (start_size + end_size, tracker)
     }
 }

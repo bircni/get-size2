@@ -15,6 +15,8 @@ where
             (size + k_size + v_size, tracker)
         });
 
+        // Only the entries of the shard tables are counted, without their control bytes and
+        // spare buckets, which `dashmap` does not expose.
         let allocation_size = self.capacity() * <(K, V)>::get_stack_size();
         (size + allocation_size, tracker)
     }
