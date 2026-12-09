@@ -8,24 +8,21 @@ All notable changes to this project will be documented in this file. See [conven
 
 -  [**breaking**] Verify sizes against the allocator and harden the derive macro (#68) - ([7d06db3](https://github.com/bircni/get-size2/commit/7d06db3e09dd4af528c631a8d930d874151808a0)) - bircni
 
-### Features
-
--  [**breaking**] Count allocation overhead, track by default and rework the derive macro (#61) - ([a2dd1db](https://github.com/bircni/get-size2/commit/a2dd1dbfd5674ae35cf42dcaf00a84a9f3d8255e)) - bircni
--  [**breaking**] Implement `GetSize` for more types and accept unsized targets in trackers (#63) - ([aec64f4](https://github.com/bircni/get-size2/commit/aec64f4435987cca3d33299010c6ec366320a7bc)) - bircni
-
-### Security
-
-- **(deps)** bump actions/checkout from 6.1.0 to 7.0.1 in the actions group (#66) - ([a12fbf4](https://github.com/bircni/get-size2/commit/a12fbf4fd676620ee3ab778af042d662cbbe8b32)) - dependabot[bot]
-
 ### Build
 
+- **(deps)** bump actions/checkout from 6.1.0 to 7.0.1 in the actions group (#66) - ([a12fbf4](https://github.com/bircni/get-size2/commit/a12fbf4fd676620ee3ab778af042d662cbbe8b32)) - dependabot[bot]
 - **(deps)** update roaring requirement from 0.11 to 0.12 (#64) - ([fb77345](https://github.com/bircni/get-size2/commit/fb77345b95f54ca1610da593751a49f7c05e2b23)) - dependabot[bot]
 - **(deps)** update orx-concurrent-vec requirement from 3.10 to 4.1 (#65) - ([e417490](https://github.com/bircni/get-size2/commit/e417490c214e9fe6d653f7f83243391970c6c059)) - dependabot[bot]
 - **(deps)** update parking_lot requirement from 0.12 to 0.13 (#67) - ([8c0242d](https://github.com/bircni/get-size2/commit/8c0242d4fd9fb2292d44145f35682418733ea1e0)) - dependabot[bot]
 
-### Ci
+### CI
 
 - Harden the workflow and declare the MSRV (#62) - ([fd4b031](https://github.com/bircni/get-size2/commit/fd4b031da62b27177280c16ee7f1dea6f0348712)) - bircni
+
+### Features
+
+-  [**breaking**] Count allocation overhead, track by default and rework the derive macro (#61) - ([a2dd1db](https://github.com/bircni/get-size2/commit/a2dd1dbfd5674ae35cf42dcaf00a84a9f3d8255e)) - bircni
+-  [**breaking**] Implement `GetSize` for more types and accept unsized targets in trackers (#63) - ([aec64f4](https://github.com/bircni/get-size2/commit/aec64f4435987cca3d33299010c6ec366320a7bc)) - bircni
 
 ## [0.11.1](https://github.com/bircni/get-size2/compare/0.11.0..0.11.1) - 2026-10-10
 
@@ -56,6 +53,10 @@ All notable changes to this project will be documented in this file. See [conven
 - Gate 64-bit atomic impls behind target_has_atomic (#54) - ([19e8784](https://github.com/bircni/get-size2/commit/19e87840a80d08bd57c5c326dfc6a7dc0d748b4a)) - bircni
 - Use pointer-width-independent sizes in indexmap/ordermap tests (#56) - ([a9982c6](https://github.com/bircni/get-size2/commit/a9982c609a7dafd93c2859687f2c330af937690c)) - bircni
 
+### CI
+
+- Build and test across a 64-bit and 32-bit target matrix - ([58d7d39](https://github.com/bircni/get-size2/commit/58d7d3991f1382bab17dcc7731944a556144977b)) - bircni
+
 ### Features
 
 - Add portable-atomic feature with GetSize impls for portable_atomic types - ([695ade6](https://github.com/bircni/get-size2/commit/695ade66d1f67b5e9363aaa673db5d6d2ce14646)) - bircni
@@ -63,10 +64,6 @@ All notable changes to this project will be documented in this file. See [conven
 ### Tests
 
 - Register test_orx_concurrent_vec as a test case - ([ccf2051](https://github.com/bircni/get-size2/commit/ccf205111debcc6f423b4c6442626816e0e3e8de)) - bircni
-
-### Ci
-
-- Build and test across a 64-bit and 32-bit target matrix - ([58d7d39](https://github.com/bircni/get-size2/commit/58d7d3991f1382bab17dcc7731944a556144977b)) - bircni
 
 ## [0.10.2](https://github.com/bircni/get-size2/compare/0.10.1..0.10.2) - 2026-07-15
 
@@ -199,7 +196,7 @@ All notable changes to this project will be documented in this file. See [conven
 
 - Optionally implement GetSize for indexmap (#26) - ([d6e3310](https://github.com/bircni/get-size2/commit/d6e3310160a498461ff60b9581f2e4d951cd33bd)) - Brian Janssen
 
-### Lint
+### Style
 
 - fix new lints in rust 1.88 - ([7292f5e](https://github.com/bircni/get-size2/commit/7292f5e1968209e2091213dc6ebf5b9e2e226058)) - Nicolas
 
@@ -209,13 +206,13 @@ All notable changes to this project will be documented in this file. See [conven
 
 - correctly determine size for enums (#24) - ([3c5bd18](https://github.com/bircni/get-size2/commit/3c5bd18cac7d521a7292db65f400d666739b6008)) - Nicolas
 
-### Miscellaneous Chores
-
-- add top-level `heap_size` function (#25) - ([f3b5e6e](https://github.com/bircni/get-size2/commit/f3b5e6e38cc3bc57980a6110868e02f1de4a7982)) - Ibraheem Ahmed
-
 ### Build
 
 - update to newer cargo-verset to set dependency version automatically - ([b1154e4](https://github.com/bircni/get-size2/commit/b1154e457291a7dedb16dc5587cae3efea537411)) - Nicolas
+
+### Miscellaneous Chores
+
+- add top-level `heap_size` function (#25) - ([f3b5e6e](https://github.com/bircni/get-size2/commit/f3b5e6e38cc3bc57980a6110868e02f1de4a7982)) - Ibraheem Ahmed
 
 ## [0.5.0](https://github.com/bircni/get-size2/compare/0.4.1..0.5.0) - 2025-06-25
 
@@ -234,14 +231,14 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## [0.4.0](https://github.com/bircni/get-size2/compare/0.3.0..0.4.0) - 2025-06-17
 
+### Build
+
+- prepare for rust 1.87 (#13) - ([2c83579](https://github.com/bircni/get-size2/commit/2c83579b91bf4281db9799c4f02d04bdd92993b3)) - Nicolas
+
 ### Features
 
 - Add default impl for Range<I> (#15) - ([ca4ce14](https://github.com/bircni/get-size2/commit/ca4ce143dc506850e1e5f327c42621aeecb3a086)) - Jasper
 - Generalize impl for Hash{Set,Map} for all Hashers (#14) - ([dc825d1](https://github.com/bircni/get-size2/commit/dc825d1923ccb202703efd02413619e01585f1fc)) - Jasper
-
-### Build
-
-- prepare for rust 1.87 (#13) - ([2c83579](https://github.com/bircni/get-size2/commit/2c83579b91bf4281db9799c4f02d04bdd92993b3)) - Nicolas
 
 ## [0.3.0](https://github.com/bircni/get-size2/compare/0.2.0..0.3.0) - 2025-04-18
 
@@ -249,6 +246,12 @@ All notable changes to this project will be documented in this file. See [conven
 
 - add release scripts - ([8b85a7f](https://github.com/bircni/get-size2/commit/8b85a7fde760f4455a4fabe4e8eed6935d0ee179)) - Nicolas
 - Optionally implement GetSize for bytes::Bytes (#12) - ([44b5c60](https://github.com/bircni/get-size2/commit/44b5c609f1dc6c0e677faf08ee71ba6bd3a7e484)) - Joe Roback
+
+## [0.2.0](https://github.com/bircni/get-size2/compare/0.1.4..0.2.0) - 2025-04-09
+
+### Build
+
+-  [**breaking**] Update to Rust edition 2024, which requires Rust 1.85 (#11) - ([1b17412](https://github.com/bircni/get-size2/commit/1b17412cfb8fa02fb52955a07b024154f015153e)) - Nicolas
 
 ## [0.1.4](https://github.com/bircni/get-size2/compare/0.1.3..0.1.4) - 2025-03-18
 
@@ -263,8 +266,10 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## [0.1.2](https://github.com/bircni/get-size2/compare/0.1.1..0.1.2) - 2024-09-14
 
-### Feature
+### Bug Fixes
+
+- Incorrect heap size value for boxed slice (#2) - ([662ee13](https://github.com/bircni/get-size2/commit/662ee137b6b96e32ea9d5a6de1a17b09eab20df3)) - Nicolas
+
+### Features
 
 - Remove need of use get_size::GetSize for #[derive(get_size::GetSize)] (#3) - ([067e8e3](https://github.com/bircni/get-size2/commit/067e8e37fc0071497f90e51726f1c3819f11246d)) - Nicolas
-
-## [0.1.4] - 2023-06-23
