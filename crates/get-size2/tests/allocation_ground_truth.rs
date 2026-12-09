@@ -10,11 +10,13 @@
 )]
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, LinkedList, VecDeque};
-use std::ffi::{CString, OsString};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::hash::RandomState;
-use std::path::PathBuf;
+use std::io::{BufReader, BufWriter};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -80,8 +82,9 @@ fn exact<T: GetSize>(name: &str, build: impl FnOnce() -> T) {
     assert_eq!(reported, allocated, "{name}: reported vs. allocated");
 }
 
-/// Asserts that the reported heap size is a lower bound which still accounts for most of the
-/// allocation, for types whose bookkeeping cannot be measured through their public API.
+/// Asserts that the reported heap size is a lower bound which still accounts for at least a
+/// quarter of the allocation, for types whose bookkeeping cannot be measured through their public
+/// API.
 #[track_caller]
 fn lower_bound<T: GetSize>(name: &str, build: impl FnOnce() -> T) {
     let (allocated, reported) = measure(build);
@@ -102,8 +105,9 @@ struct Aligned(u64);
 
 impl GetSize for Aligned {}
 
-/// The interpreter is far too slow for the largest cases.
-const LARGEST: usize = if cfg!(miri) { 100 } else { 30_000 };
+/// The interpreter is far too slow for the largest cases, so it gets a smaller one, which still
+/// lies on a bucket boundary of its own.
+const LARGEST: usize = if cfg!(miri) { 113 } else { 30_000 };
 
 const CAPACITIES: [usize; 12] = [0, 1, 3, 4, 7, 8, 14, 15, 28, 29, 100, LARGEST];
 
@@ -128,6 +132,16 @@ fn owned_buffers_report_their_capacity() {
     exact("CString", || CString::new("c string").unwrap_or_default());
     exact("OsString", || OsString::with_capacity(100));
     exact("PathBuf", || PathBuf::with_capacity(100));
+    exact("Box<CStr>", || Box::<CStr>::from(c"c string"));
+    exact("Box<OsStr>", || Box::<OsStr>::from(OsStr::new("os string")));
+    exact("Box<Path>", || Box::<Path>::from(Path::new("some/path")));
+    exact("Cow<str> owned", || {
+        Cow::<str>::Owned(String::with_capacity(20))
+    });
+    exact("BufReader", || BufReader::with_capacity(100, &b"input"[..]));
+    exact("BufWriter", || {
+        BufWriter::with_capacity(100, Vec::<u8>::with_capacity(10))
+    });
 }
 
 #[test]
@@ -147,6 +161,16 @@ fn shared_allocations_include_their_counters() {
     exact("Arc<Aligned>", || Arc::new(Aligned(1)));
     exact("Arc<[u64]>", || Arc::<[u64]>::from(vec![1u64; 5]));
     exact("Arc<str> empty", || Arc::<str>::from(""));
+    exact("Rc<CStr>", || Rc::<CStr>::from(c"shared"));
+    exact("Arc<CStr>", || Arc::<CStr>::from(c"shared"));
+    exact("Rc<OsStr>", || Rc::<OsStr>::from(OsStr::new("shared")));
+    exact("Arc<Path>", || Arc::<Path>::from(Path::new("shared/path")));
+
+    // An empty `Arc<str>` or `Arc<[T]>` made by `Default` points at a static, which is
+    // documented to be counted as if it was allocated.
+    let (allocated, reported) = measure(Arc::<str>::default);
+    assert_eq!(allocated, 0, "Arc<str> default");
+    assert!(reported > 0, "Arc<str> default");
 
     // Several handles to one allocation are only counted once.
     exact("(Rc, Rc)", || {
@@ -226,7 +250,7 @@ fn std_hash_tables_match_their_allocation() {
 
 #[test]
 fn std_hash_tables_are_a_lower_bound_after_removals() {
-    // Removed entries leave tombstones behind, which lower the reported capacity while the
+    // Removed entries may leave tombstones behind, which lower the reported capacity while the
     // allocation stays the same.
     for count in [28, 112, LARGEST] {
         let (allocated, reported) = measure(|| {
@@ -253,7 +277,6 @@ fn std_hash_tables_are_a_lower_bound_after_removals() {
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "too slow in the interpreter")]
 fn trees_are_a_lower_bound() {
     lower_bound("BTreeMap<u64, u64>", || {
         keys(1000).map(|key| (key, key)).collect::<BTreeMap<_, _>>()
@@ -335,6 +358,17 @@ fn index_collections_match_their_allocation() {
                 RandomState::new(),
             )
         });
+        // Grown by inserting.
+        exact(&format!("OrderMap<u64, u128> of {capacity}"), || {
+            let mut map = ordermap::OrderMap::<u64, u128, RandomState>::default();
+            map.extend(keys(capacity).map(|key| (key, u128::from(key))));
+            map
+        });
+        exact(&format!("OrderSet<u64> of {capacity}"), || {
+            let mut set = ordermap::OrderSet::<u64, RandomState>::default();
+            set.extend(keys(capacity));
+            set
+        });
     }
 }
 
@@ -357,6 +391,12 @@ fn small_buffers_respect_their_inline_storage() {
     exact("CompactString on the heap", || {
         compact_str::CompactString::from("a string which is too long to be stored inline")
     });
+    // On 32-bit targets a capacity this large is stored in front of the string data.
+    if !cfg!(miri) {
+        exact("CompactString with a large capacity", || {
+            compact_str::CompactString::with_capacity(20 << 20)
+        });
+    }
     exact("ThinVec empty", thin_vec::ThinVec::<u64>::new);
     exact("ThinVec<()>", || {
         let mut vec = thin_vec::ThinVec::new();
@@ -375,11 +415,26 @@ fn small_buffers_respect_their_inline_storage() {
 }
 
 #[test]
-fn byte_buffers_report_their_capacity() {
+fn byte_buffers_match_their_allocation() {
     exact("BytesMut", || bytes::BytesMut::with_capacity(1000));
-    exact("Bytes", || bytes::Bytes::from(vec![0u8; 1000]));
+    // Exact only because the `Vec` has no spare capacity. A `Bytes` cannot see the spare
+    // capacity of the buffer it was made from, which is documented as not counted.
+    exact("Bytes without spare capacity", || {
+        bytes::Bytes::from(vec![0u8; 1000])
+    });
+    let (allocated, reported) = measure(|| {
+        let mut buffer = Vec::with_capacity(100);
+        buffer.extend_from_slice(b"hello");
+        bytes::Bytes::from(buffer)
+    });
+    assert_eq!(reported, 5, "Bytes with spare capacity");
+    assert!(allocated > 100, "Bytes with spare capacity");
+
     exact("ArcStr", || arcstr::ArcStr::from("a shared string"));
     exact("ArcStr literal", || arcstr::literal!("a static string"));
+    exact("Substr", || {
+        arcstr::ArcStr::from("a shared string").substr(2..8)
+    });
 }
 
 #[test]
@@ -391,6 +446,13 @@ fn integrations_with_private_bookkeeping_are_a_lower_bound() {
             map.insert(key, key);
         }
         map
+    });
+    lower_bound("DashSet<u64>", || {
+        let set = dashmap::DashSet::<u64>::new();
+        for key in keys(10_000) {
+            set.insert(key);
+        }
+        set
     });
     lower_bound("RoaringBitmap of bitset containers", || {
         (0..500_000u32)
@@ -406,6 +468,12 @@ fn integrations_with_private_bookkeeping_are_a_lower_bound() {
         let mut bitmap: roaring::RoaringBitmap = (0..4000u32).collect();
         bitmap.remove_range(10..4000);
         bitmap
+    });
+    lower_bound("RoaringTreemap", || {
+        (0..500_000u64)
+            .step_by(3)
+            .chain((1 << 32)..(1 << 32) + 100_000)
+            .collect::<roaring::RoaringTreemap>()
     });
     lower_bound("ConcurrentVec<u64>", || {
         let vec = orx_concurrent_vec::ConcurrentVec::new();
