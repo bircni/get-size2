@@ -1,6 +1,20 @@
 //! Size estimates for allocations whose exact layout is private to the owning type.
 
 use core::alloc::Layout;
+#[cfg(all(feature = "alloc", target_has_atomic = "ptr"))]
+use core::sync::atomic::AtomicUsize;
+
+/// The strong and the weak reference counter an `Rc` stores in front of its value. Mirrors the
+/// private `RcInner`, which is aligned to at least 2 bytes even where a `usize` is not (AVR).
+#[cfg(feature = "alloc")]
+#[repr(C, align(2))]
+pub struct RcCounters(usize, usize);
+
+/// The strong and the weak reference counter an `Arc` stores in front of its value. Mirrors the
+/// private `ArcInner`, whose atomic counters may be aligned more strictly than a `usize` (m68k).
+#[cfg(all(feature = "alloc", target_has_atomic = "ptr"))]
+#[repr(C, align(2))]
+pub struct ArcCounters(AtomicUsize, AtomicUsize);
 
 /// The size of an allocation storing a header of type `H` in front of `value`.
 ///
@@ -18,14 +32,40 @@ pub fn size_with_header<H, T: ?Sized>(value: &T) -> usize {
     )
 }
 
+/// Implements [`GetSize`](crate::GetSize) for an `Rc` or `Arc` of an unsized target which owns
+/// no heap memory itself, like a `str`: the shared allocation holds the reference counters in
+/// front of the target, and is only counted the first time the tracker sees it.
+#[cfg(feature = "alloc")]
+macro_rules! impl_size_shared_unsized {
+    ($pointer:ident<$target:ty>, $counters:ty) => {
+        impl $crate::GetSize for $pointer<$target> {
+            fn get_heap_size_with_tracker<Tr: $crate::GetSizeTracker>(
+                &self,
+                mut tracker: Tr,
+            ) -> (usize, Tr) {
+                if !tracker.track(Self::as_ptr(self)) {
+                    return (0, tracker);
+                }
+
+                let size = $crate::impls::layout::size_with_header::<$counters, $target>(self);
+                (size, tracker)
+            }
+        }
+    };
+}
+#[cfg(feature = "alloc")]
+pub(crate) use impl_size_shared_unsized;
+
 /// The number of control bytes a `hashbrown` table scans at once, which it also over-allocates
 /// by. This mirrors how `hashbrown` selects its group implementation: 16 bytes with SSE2, 8
 /// bytes with NEON, and otherwise a `u64` or `u32` depending on the target.
 ///
 /// `std` tells whether the table belongs to the standard library. Its copy of `hashbrown` is
-/// built with the `nightly` feature, which adds a 16 byte implementation for LSX, and falls back
-/// to the portable implementation under Miri. A `hashbrown` built by `cargo` for another crate
-/// does neither: since 0.17.2 it keeps using SSE2 and NEON under Miri.
+/// built with the `nightly` feature, which adds a 16 byte implementation for LSX. It is also still
+/// 0.17.1, which falls back to the portable implementation under Miri; revisit the Miri branch
+/// once the standard library moves to 0.17.2 or later, which the Miri CI job will flag. The
+/// `hashbrown` built by `cargo` for `indexmap` and `ordermap` is at least 0.17.2, as the manifest
+/// requires, and keeps using SSE2 and NEON under Miri.
 #[cfg(any(feature = "std", feature = "indexmap", feature = "ordermap"))]
 const fn group_width(std: bool) -> usize {
     if std && cfg!(miri) {
@@ -78,15 +118,15 @@ pub fn std_hash_table_size(capacity: usize, entry: Layout) -> usize {
 /// filled up to 7/8, followed by one control byte per bucket and one trailing group of them.
 ///
 /// The reported capacity is the only available input. It is exact for a table which never had
-/// an entry removed, but removals leave tombstones behind which lower the capacity while the
-/// allocation stays the same, so the result is a lower bound for such a table, down to zero for
-/// one which was emptied.
+/// an entry removed. A removal may leave a tombstone behind, which lowers the capacity while the
+/// allocation stays the same, so the result is a lower bound for such a table, down to zero in
+/// the worst case.
 #[cfg(any(feature = "std", feature = "indexmap", feature = "ordermap"))]
 fn hash_table_size(capacity: usize, entry: Layout, group_width: usize) -> usize {
     if capacity == 0 {
-        // A table which never held an entry points at a static control group. One which was
-        // emptied again reports no capacity either, although its allocation is still alive,
-        // which cannot be told apart.
+        // A table which never held an entry points at a static control group. One whose
+        // removals all left tombstones reports no capacity either, although its allocation is
+        // still alive, which cannot be told apart.
         return 0;
     }
 

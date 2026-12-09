@@ -1,5 +1,6 @@
 use crate::{GetSize, GetSizeTracker};
 
+/// Implements [`GetSize`] for a tuple of the given elements by summing up their heap sizes.
 macro_rules! impl_size_tuple {
     ($($t:ident, $T:ident),+) => {
         impl<$($T,)*> GetSize for ($($T,)*)
@@ -25,6 +26,7 @@ macro_rules! impl_size_tuple {
     }
 }
 
+/// Invokes the given macro for every tuple arity from 1 up to 16.
 macro_rules! execute_tuple_macro_16 {
     ($name:ident) => {
         $name!(v1, V1);

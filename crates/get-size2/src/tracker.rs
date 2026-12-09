@@ -134,12 +134,24 @@ type SeenAddresses = HashSet<usize, BuildHasherDefault<AddressHasher>>;
 #[cfg(all(feature = "alloc", not(feature = "std")))]
 type SeenAddresses = BTreeSet<usize>;
 
+/// An empty set of seen addresses, which does not allocate yet.
+#[cfg(feature = "std")]
+const fn no_seen_addresses() -> SeenAddresses {
+    HashSet::with_hasher(BuildHasherDefault::new())
+}
+
+/// An empty set of seen addresses, which does not allocate yet.
+#[cfg(all(feature = "alloc", not(feature = "std")))]
+const fn no_seen_addresses() -> SeenAddresses {
+    BTreeSet::new()
+}
+
 /// A simple standard tracker which can be used to track shared ownership references.
 ///
 /// It remembers the address of every allocation it has been asked to track. Creating one does
 /// not allocate, so starting a fresh tracker for a single measurement is cheap.
 #[cfg(feature = "alloc")]
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct StandardTracker {
     inner: SeenAddresses,
 }
@@ -148,11 +160,16 @@ pub struct StandardTracker {
 impl StandardTracker {
     /// Creates a new tracker which has not seen any address yet.
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub const fn new() -> Self {
+        Self {
+            inner: no_seen_addresses(),
+        }
     }
 
-    /// Forgets all addresses seen so far, keeping the allocated memory for reuse.
+    /// Forgets all addresses seen so far.
+    ///
+    /// With the `std` feature the underlying hash set keeps its allocated memory for reuse.
+    /// Without it the addresses are stored in a `BTreeSet`, which frees its nodes.
     pub fn clear(&mut self) {
         self.inner.clear();
     }
@@ -166,6 +183,14 @@ impl GetSizeTracker for StandardTracker {
 }
 
 /// A pseudo tracker which does not track anything.
+///
+/// It always gives the same answer: [`NoTracker::new(true)`](NoTracker::new) counts every handle
+/// to a shared allocation, while the [`Default`] one answers `false` and therefore counts none of
+/// them.
+///
+/// Only a tracker which remembers what it has seen stops the measurement of a reference cycle
+/// built from `Rc` or `Arc`. Measuring such a cycle with a `NoTracker` answering `true` recurses
+/// until the stack overflows.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoTracker {
     answer: bool,

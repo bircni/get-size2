@@ -1,6 +1,6 @@
 use core::pin::Pin;
 use core::ptr::NonNull;
-#[cfg(target_has_atomic = "ptr")]
+#[cfg(get_size2_atomic_ptr)]
 use core::sync::atomic::AtomicPtr;
 
 use crate::GetSize;
@@ -14,7 +14,7 @@ impl<T: ?Sized> GetSize for &mut T {}
 impl<T: ?Sized> GetSize for *const T {}
 impl<T: ?Sized> GetSize for *mut T {}
 impl<T: ?Sized> GetSize for NonNull<T> {}
-#[cfg(target_has_atomic = "ptr")]
+#[cfg(get_size2_atomic_ptr)]
 impl<T> GetSize for AtomicPtr<T> {}
 
 // Pinning does not change who owns the data.

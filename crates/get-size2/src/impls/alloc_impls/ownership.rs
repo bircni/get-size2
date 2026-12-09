@@ -6,11 +6,10 @@ use core::pin::Pin;
 #[cfg(target_has_atomic = "ptr")]
 use alloc::sync::{Arc, Weak as ArcWeak};
 
-use crate::impls::layout::size_with_header;
+#[cfg(target_has_atomic = "ptr")]
+use crate::impls::layout::ArcCounters;
+use crate::impls::layout::{RcCounters, size_with_header};
 use crate::{GetSize, GetSizeTracker};
-
-// A shared allocation stores the strong and the weak reference counter in front of its value.
-type Counters = [usize; 2];
 
 impl<T> GetSize for Cow<'_, T>
 where
@@ -59,7 +58,7 @@ where
         }
 
         let (size, tracker) = T::get_heap_size_with_tracker(&**self, tracker);
-        (size + size_with_header::<Counters, T>(&**self), tracker)
+        (size + size_with_header::<RcCounters, T>(&**self), tracker)
     }
 }
 
@@ -77,11 +76,12 @@ where
             (size + elem_size, tracker)
         });
 
-        (size + size_with_header::<Counters, [T]>(&**self), tracker)
+        (size + size_with_header::<RcCounters, [T]>(&**self), tracker)
     }
 }
 
-// A weak handle does not keep the value alive, so it does not own it.
+// A weak handle does not keep the value alive, so it does not own it. Once the last strong
+// handle is gone, the allocation it still keeps alive is not counted either.
 impl<T: ?Sized> GetSize for RcWeak<T> {}
 
 // A pinned owning pointer owns exactly what the pointer itself owns. `Pin` only hands out a
@@ -110,7 +110,7 @@ where
         }
 
         let (size, tracker) = T::get_heap_size_with_tracker(value, tracker);
-        (size + size_with_header::<Counters, T>(value), tracker)
+        (size + size_with_header::<RcCounters, T>(value), tracker)
     }
 }
 
@@ -125,7 +125,7 @@ where
         }
 
         let (size, tracker) = T::get_heap_size_with_tracker(&**self, tracker);
-        (size + size_with_header::<Counters, T>(&**self), tracker)
+        (size + size_with_header::<ArcCounters, T>(&**self), tracker)
     }
 }
 
@@ -144,7 +144,10 @@ where
             (size + elem_size, tracker)
         });
 
-        (size + size_with_header::<Counters, [T]>(&**self), tracker)
+        (
+            size + size_with_header::<ArcCounters, [T]>(&**self),
+            tracker,
+        )
     }
 }
 
@@ -164,6 +167,6 @@ where
         }
 
         let (size, tracker) = T::get_heap_size_with_tracker(value, tracker);
-        (size + size_with_header::<Counters, T>(value), tracker)
+        (size + size_with_header::<ArcCounters, T>(value), tracker)
     }
 }

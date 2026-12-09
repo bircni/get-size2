@@ -7,52 +7,38 @@ use core::ffi::CStr;
 #[cfg(target_has_atomic = "ptr")]
 use alloc::sync::Arc;
 
-use crate::impls::layout::size_with_header;
+#[cfg(target_has_atomic = "ptr")]
+use crate::impls::layout::ArcCounters;
+use crate::impls::layout::{RcCounters, impl_size_shared_unsized};
 use crate::{GetSize, GetSizeTracker};
 
 impl GetSize for String {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, tracker: T) -> (usize, T) {
+    fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
         (self.capacity(), tracker)
     }
 }
 
 impl GetSize for CString {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, tracker: T) -> (usize, T) {
+    fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
         (self.as_bytes_with_nul().len(), tracker)
     }
 }
 
 impl GetSize for Box<CStr> {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, tracker: T) -> (usize, T) {
+    fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
         (self.to_bytes_with_nul().len(), tracker)
     }
 }
 
 impl GetSize for Box<str> {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, tracker: T) -> (usize, T) {
+    fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
         (self.len(), tracker)
     }
 }
 
-impl GetSize for Rc<str> {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, mut tracker: T) -> (usize, T) {
-        if !tracker.track(Self::as_ptr(self)) {
-            return (0, tracker);
-        }
-
-        // The reference counters are stored in front of the string data.
-        (size_with_header::<[usize; 2], str>(self), tracker)
-    }
-}
-
+impl_size_shared_unsized!(Rc<str>, RcCounters);
+impl_size_shared_unsized!(Rc<CStr>, RcCounters);
 #[cfg(target_has_atomic = "ptr")]
-impl GetSize for Arc<str> {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, mut tracker: T) -> (usize, T) {
-        if !tracker.track(Self::as_ptr(self)) {
-            return (0, tracker);
-        }
-
-        // The reference counters are stored in front of the string data.
-        (size_with_header::<[usize; 2], str>(self), tracker)
-    }
-}
+impl_size_shared_unsized!(Arc<str>, ArcCounters);
+#[cfg(target_has_atomic = "ptr")]
+impl_size_shared_unsized!(Arc<CStr>, ArcCounters);

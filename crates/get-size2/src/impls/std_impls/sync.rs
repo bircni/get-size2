@@ -7,7 +7,8 @@ where
     T: GetSize,
 {
     fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
-        // We assume that a `Mutex` holds its data on the stack.
+        // The value is stored inline. On pthread based targets like macOS the operating system
+        // lock is boxed on first use, which is not counted, see the Accuracy section.
         let guard = self
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);

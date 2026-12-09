@@ -6,18 +6,19 @@ use core::num::{
     NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128, NonZeroUsize,
 };
 use core::sync::atomic::Ordering;
-// An atomic type only exists on targets whose atomic support matches its width. Bare metal
-// targets in particular may lack some of them, as do 32-bit targets (e.g. ppc32) for the 64-bit
-// atomics. See issue #54.
-#[cfg(target_has_atomic = "8")]
+// `core` provides an atomic type wherever the target can load and store it atomically. The
+// build script enables `get_size2_atomic_<width>` for those widths, since the stable
+// `target_has_atomic` cfg additionally requires compare-and-swap, which e.g. `thumbv6m` lacks.
+// 32-bit targets like ppc32 have no 64-bit atomics at all. See issue #54.
+#[cfg(get_size2_atomic_8)]
 use core::sync::atomic::{AtomicBool, AtomicI8, AtomicU8};
-#[cfg(target_has_atomic = "16")]
+#[cfg(get_size2_atomic_16)]
 use core::sync::atomic::{AtomicI16, AtomicU16};
-#[cfg(target_has_atomic = "32")]
+#[cfg(get_size2_atomic_32)]
 use core::sync::atomic::{AtomicI32, AtomicU32};
-#[cfg(target_has_atomic = "64")]
+#[cfg(get_size2_atomic_64)]
 use core::sync::atomic::{AtomicI64, AtomicU64};
-#[cfg(target_has_atomic = "ptr")]
+#[cfg(get_size2_atomic_ptr)]
 use core::sync::atomic::{AtomicIsize, AtomicUsize};
 use core::time::Duration;
 
@@ -53,33 +54,33 @@ impl GetSize for f32 {}
 impl GetSize for f64 {}
 impl GetSize for char {}
 
-#[cfg(target_has_atomic = "8")]
+#[cfg(get_size2_atomic_8)]
 impl GetSize for AtomicBool {}
-#[cfg(target_has_atomic = "8")]
+#[cfg(get_size2_atomic_8)]
 impl GetSize for AtomicI8 {}
-#[cfg(target_has_atomic = "16")]
+#[cfg(get_size2_atomic_16)]
 impl GetSize for AtomicI16 {}
-#[cfg(target_has_atomic = "32")]
+#[cfg(get_size2_atomic_32)]
 impl GetSize for AtomicI32 {}
-#[cfg(target_has_atomic = "64")]
+#[cfg(get_size2_atomic_64)]
 impl GetSize for AtomicI64 {}
-#[cfg(target_has_atomic = "ptr")]
+#[cfg(get_size2_atomic_ptr)]
 impl GetSize for AtomicIsize {}
-#[cfg(target_has_atomic = "8")]
+#[cfg(get_size2_atomic_8)]
 impl GetSize for AtomicU8 {}
-#[cfg(target_has_atomic = "16")]
+#[cfg(get_size2_atomic_16)]
 impl GetSize for AtomicU16 {}
-#[cfg(target_has_atomic = "32")]
+#[cfg(get_size2_atomic_32)]
 impl GetSize for AtomicU32 {}
-#[cfg(target_has_atomic = "64")]
+#[cfg(get_size2_atomic_64)]
 impl GetSize for AtomicU64 {}
-#[cfg(target_has_atomic = "ptr")]
+#[cfg(get_size2_atomic_ptr)]
 impl GetSize for AtomicUsize {}
 impl GetSize for Ordering {}
 impl GetSize for core::cmp::Ordering {}
 
 impl GetSize for Infallible {}
-impl<T> GetSize for PhantomData<T> {}
+impl<T: ?Sized> GetSize for PhantomData<T> {}
 impl GetSize for PhantomPinned {}
 
 impl GetSize for Duration {}

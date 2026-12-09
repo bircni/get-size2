@@ -1,7 +1,7 @@
 use crate::{GetSize, GetSizeTracker};
 
 impl GetSize for arcstr::ArcStr {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, mut tracker: T) -> (usize, T) {
+    fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, mut tracker: Tr) -> (usize, Tr) {
         // Non-static strings are never empty, so the data pointer uniquely identifies the allocation.
         if Self::is_static(self) || !tracker.track(self.as_ptr()) {
             return (0, tracker);
@@ -13,8 +13,8 @@ impl GetSize for arcstr::ArcStr {
 }
 
 impl GetSize for arcstr::Substr {
-    fn get_heap_size_with_tracker<T: GetSizeTracker>(&self, tracker: T) -> (usize, T) {
+    fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
         // A substring shares ownership of the entire parent allocation.
-        self.parent().get_heap_size_with_tracker(tracker)
+        arcstr::ArcStr::get_heap_size_with_tracker(self.parent(), tracker)
     }
 }

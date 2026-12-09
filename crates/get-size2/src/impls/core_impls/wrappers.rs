@@ -24,7 +24,7 @@ where
     E: GetSize,
 {
     fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
-        // The result's stack size already accounts for the values stack size.
+        // The result's stack size already accounts for the value's stack size.
         match self {
             Ok(value) => T::get_heap_size_with_tracker(value, tracker),
             Err(err) => E::get_heap_size_with_tracker(err, tracker),
@@ -37,8 +37,8 @@ where
     T: GetSize,
 {
     fn get_heap_size_with_tracker<Tr: GetSizeTracker>(&self, tracker: Tr) -> (usize, Tr) {
-        // We assume that a `RefCell` holds its data on the stack.
-        // Use try_borrow to avoid panicking if the RefCell is already mutably borrowed
+        // We assume that a `RefCell` holds its data on the stack. `try_borrow` avoids a panic if
+        // the `RefCell` is already mutably borrowed.
         match self.try_borrow() {
             Ok(borrowed) => T::get_heap_size_with_tracker(&*borrowed, tracker),
             Err(_) => {
@@ -81,7 +81,8 @@ where
     }
 }
 
-/// Implements [`GetSize`] for a transparent wrapper by measuring the value it derefs to.
+/// Implements [`GetSize`] for a transparent wrapper by measuring the single value it wraps,
+/// reached through the given accessor.
 macro_rules! impl_size_transparent {
     ($name:ident, $value:ident => $inner:expr) => {
         impl<T> GetSize for $name<T>
