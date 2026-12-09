@@ -66,4 +66,5 @@ git tag -a $version -m "Release $version"
 Assert-Success "Tagging the release"
 
 Write-Host "Changes committed and tagged with version $version."
-Write-Host "Please push the changes to the remote repository."
+Write-Host "Push them with: git push origin HEAD $version"
+Write-Host "Once CI passes for the tag, it publishes both crates and creates the GitHub release."

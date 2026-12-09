@@ -413,3 +413,105 @@ jobs:
             echo "Test sources would be published"
             exit 1
           fi
+
+  # Publishes both crates when a release tag is pushed, but only once every other job passed for
+  # the tagged commit. Authenticates through crates.io trusted publishing, so no token is stored:
+  # both crates list this repository, this workflow and the `release` environment as their
+  # trusted publisher.
+  publish:
+    name: Publish
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    needs:
+      [
+        typos,
+        cargo-machete,
+        cargo-deny,
+        build,
+        no-std,
+        msrv,
+        docs,
+        check,
+        tarpaulin,
+        wasi,
+        miri,
+        publish-check,
+      ]
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The release scripts tag the commit which sets the version, so a mismatch means the tag was
+      # set by hand on another commit.
+      - name: Check that the tag matches the version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "get-size2") | .version')
+          if [[ "$TAG" != "$version" ]]; then
+            echo "::error::The tag $TAG does not match the version $version in Cargo.toml"
+            exit 1
+          fi
+
+      - name: Authenticate with crates.io
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      # The derive macro goes first, since `get-size2` depends on it; `cargo publish` waits until
+      # it is available. A crate whose version is already on crates.io is skipped, so a run which
+      # failed halfway can simply be rerun.
+      - name: Publish the crates
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          for crate in get-size-derive2 get-size2; do
+            if curl -fsS "https://index.crates.io/ge/t-/$crate" 2>/dev/null |
+              grep -q "\"vers\":\"$VERSION\""; then
+              echo "$crate $VERSION is already published, skipping it."
+            else
+              cargo publish -p "$crate"
+            fi
+          done
+
+  # A GitHub release for the tag, with the section of the changelog for this version as notes.
+  github-release:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    needs: publish
+    permissions:
+      contents: write
+
+    steps:
+      # The notes are generated from the commits since the previous tag, which a shallow clone
+      # does not contain.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install git-cliff
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: git-cliff
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git cliff --latest --strip all --output notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
+          fi

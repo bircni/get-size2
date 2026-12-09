@@ -58,4 +58,5 @@ git commit -m "release($version)"
 git tag -a "$version" -m "Release $version"
 
 echo "Changes committed and tagged with version $version."
-echo "Don't forget to push the changes to the remote repository."
+echo "Push them with: git push origin HEAD \"$version\""
+echo "Once CI passes for the tag, it publishes both crates and creates the GitHub release."
