@@ -1,6 +1,11 @@
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+    # `chrono` and `chrono-tz` are unmaintained, but remain optional integrations for their users.
+    { id = "RUSTSEC-2026-0543", reason = "optional integration for users of chrono" },
+    { id = "RUSTSEC-2026-0555", reason = "optional integration for users of chrono-tz" },
+]
 
 [bans]
 # Optional integrations pull in their own dependency trees, so duplicates are only reported.
