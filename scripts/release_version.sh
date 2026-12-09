@@ -8,38 +8,36 @@ set -e
 # Function to print errors only
 err() { echo "$@" 1>&2; }
 
-# check that version is provided
-if [ -z "$version" ]; then
-    err "No version provided. Usage: $0 <version>"
+# check that an exact version is provided
+if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+    err "No version provided. Usage: $0 <version>, an exact version like 0.12.1"
     exit 1
 fi
 
 # Check if git-cliff is installed
 if ! command -v git-cliff &> /dev/null; then
-    err "git-cliff is not installed. Please install it first."
+    err "git-cliff is not installed. Please install it with:"
+    err "    cargo install git-cliff --locked"
     exit 1
 fi
 
 # Check if cargo-verset is installed
 if ! command -v cargo-verset &> /dev/null; then
     err "cargo-verset is not installed. Please install it with:"
-    err "    cargo install cargo-verset"
+    err "    cargo install cargo-verset --version ^0.4 --locked"
     exit 1
 fi
 
-# Get the bumped version from git-cliff
-current_version=$(git describe --tags)
-
-# if the version is the same as the current version, exit
-if [ "$version" == "$current_version" ]; then
-    err "Version $version is already the current version. No changes made."
-    exit 0
+# A version which is already tagged has been released before.
+if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+    err "Tag $version already exists. No changes made."
+    exit 1
 fi
 
-echo "Calculated version: $version"
+echo "Releasing version: $version"
 echo "Updating version in Cargo.toml..."
-cargo verset package -v "$version"
-cargo verset dependency -n get-size-derive2 -v "$version"
+cargo verset package "$version"
+cargo verset dependency get-size-derive2 "$version"
 echo "Version updated successfully in Cargo.toml."
 
 # Generate the changelog

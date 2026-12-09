@@ -6,7 +6,7 @@ owner = "bircni"
 repo = "get-size2"
 
 [changelog]
-# A Tera template to be rendered as the changelog's footer.
+# A Tera template to be rendered as the changelog's header.
 # See https://keats.github.io/tera/docs/#introduction
 header = """
 # Changelog - [get-size2]($REPO)\n
@@ -47,12 +47,14 @@ body = """
 # Remove leading and trailing whitespaces from the changelog's body.
 trim = true
 postprocessors = [
-    # Replace the placeholder `<REPO>` with a URL.
-    { pattern = '\$REPO', replace = "https://github.com/bircni/get-size2" }, # replace repository URL
+    # Replace the placeholder `$REPO` with a URL.
+    { pattern = '\$REPO', replace = "https://github.com/bircni/get-size2" },
 ]
 
 
 [git]
+# Only this fork's own tags are releases, not the `v` prefixed ones inherited from `get-size`.
+skip_tags = "^v"
 # Parse commits according to the conventional commits specification.
 # See https://www.conventionalcommits.org
 conventional_commits = true
@@ -64,12 +66,15 @@ split_commits = false
 commit_preprocessors = [
     # Replace issue numbers with link templates to be updated in `changelog.postprocessors`.
     #{ pattern = '\((\w+\s)?#([0-9]+)\)', replace = "([#${2}](https://github.com/orhun/git-cliff/issues/${2}))"},
+    # A few early commits predate the conventional commits, but changed what users see.
+    { pattern = '^Update to rust edition 2024', replace = "build!: Update to Rust edition 2024, which requires Rust 1.85" },
+    { pattern = '^Fix incorrect heap size value for boxed slice', replace = "fix: Incorrect heap size value for boxed slice" },
 ]
 # An array of regex based parsers for extracting data from the commit message.
 # Assigns commits to groups.
 # Optionally sets the commit's scope and can decide to exclude commits from further processing.
 commit_parsers = [
-    { message = "^feat", group = "Features" },
+    { message = "(?i)^feat", group = "Features" },
     { message = "^fix", group = "Bug Fixes" },
     { message = "^doc", group = "Documentation" },
     { message = "^perf", group = "Performance" },
@@ -79,7 +84,10 @@ commit_parsers = [
     { message = "^test", group = "Tests" },
     { message = "^release.*", skip = true },
     { message = "^chore", group = "Miscellaneous Chores" },
-    { body = ".*security", group = "Security" },
+    { message = "^build", group = "Build" },
+    { message = "^ci", group = "CI" },
+    { message = "^lint", group = "Style" },
+    { message = "^sec", group = "Security" },
 ]
 # Exclude commits that are not matched by any commit parser.
 filter_commits = false
