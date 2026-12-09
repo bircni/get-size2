@@ -22,12 +22,13 @@ pub fn size_with_header<H, T: ?Sized>(value: &T) -> usize {
 /// by. This mirrors how `hashbrown` selects its group implementation: 16 bytes with SSE2, 8
 /// bytes with NEON, and otherwise a `u64` or `u32` depending on the target.
 ///
-/// `nightly` tells whether the table was built with the `nightly` feature of `hashbrown`, which
-/// adds a 16 byte implementation for LSX. The standard library enables it for its own tables,
-/// while a `hashbrown` built by `cargo` for another crate does not.
+/// `std` tells whether the table belongs to the standard library. Its copy of `hashbrown` is
+/// built with the `nightly` feature, which adds a 16 byte implementation for LSX, and falls back
+/// to the portable implementation under Miri. A `hashbrown` built by `cargo` for another crate
+/// does neither: since 0.17.2 it keeps using SSE2 and NEON under Miri.
 #[cfg(any(feature = "std", feature = "indexmap", feature = "ordermap"))]
-const fn group_width(nightly: bool) -> usize {
-    if cfg!(miri) {
+const fn group_width(std: bool) -> usize {
+    if std && cfg!(miri) {
         GENERIC_GROUP_WIDTH
     } else if cfg!(all(
         any(target_arch = "x86", target_arch = "x86_64"),
@@ -40,7 +41,7 @@ const fn group_width(nightly: bool) -> usize {
         target_endian = "little",
     )) {
         8
-    } else if nightly && cfg!(all(target_arch = "loongarch64", target_feature = "lsx")) {
+    } else if std && cfg!(all(target_arch = "loongarch64", target_feature = "lsx")) {
         16
     } else {
         GENERIC_GROUP_WIDTH
