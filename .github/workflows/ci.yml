@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
+      - uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
 
   cargo-machete:
     runs-on: ubuntu-latest
@@ -105,7 +105,7 @@ jobs:
       # builds, which have no target set.
       - name: Set up toolchain
         if: matrix.target
-        uses: taiki-e/setup-cross-toolchain-action@0375eb1d01bea430aa3202965839a7092960a23b # v1.43.1
+        uses: taiki-e/setup-cross-toolchain-action@926f9eb3af2b3f41b71e29cebb5615c3114be767 # v1.44.0
         with:
           target: ${{ matrix.target }}
 
@@ -145,7 +145,7 @@ jobs:
         run: rustup target add thumbv7m-none-eabi
 
       - name: Install cargo-hack
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-hack
 
@@ -319,7 +319,7 @@ jobs:
           shared-key: tarpaulin
 
       - name: Install cargo-tarpaulin
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-tarpaulin
 
@@ -344,7 +344,7 @@ jobs:
 
       # Installs the target and `wasmtime` as its test runner.
       - name: Set up toolchain
-        uses: taiki-e/setup-cross-toolchain-action@0375eb1d01bea430aa3202965839a7092960a23b # v1.43.1
+        uses: taiki-e/setup-cross-toolchain-action@926f9eb3af2b3f41b71e29cebb5615c3114be767 # v1.44.0
         with:
           target: wasm32-wasip1
 
@@ -500,7 +500,7 @@ jobs:
           persist-credentials: false
 
       - name: Install git-cliff
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: git-cliff
 
