@@ -38,7 +38,7 @@ portable-atomic = { version = "1.6", default-features = false, features = [
     "fallback",
 ], optional = true }
 roaring = { version = "0.12", default-features = false, optional = true }
-smallvec = { version = "1", default-features = false, optional = true }
+smallvec = { version = "2", default-features = false, optional = true }
 # 0.2.20 stopped allocating for zero sized elements, which the implementation relies on.
 thin-vec = { version = "0.2.20", default-features = false, optional = true }
 # 2.5.4 is the first (not yanked) version which builds without `std`.
